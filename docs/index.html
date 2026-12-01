@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PoE Bar</title>
-<meta name="description" content="A small bar under Path of Exile 1 and 2 on Linux: links, currency rates, run timer, regex clipboard and a zone guide.">
+<meta name="description" content="A small bar under Path of Exile 1 and 2 on Linux and Windows: links, currency rates, run timer, regex clipboard and a zone guide.">
 <link rel="stylesheet" href="assets/css/site.css">
 </head>
 <body>
@@ -12,8 +12,8 @@
 
 <header>
   <h1>PoE Bar</h1>
-  <p class="lead">A small bar under Path of Exile 1 and 2 on Linux. It appears when the game starts and docks at the bottom of the game's screen.</p>
-  <p><span class="badge">Linux · AppImage</span><span class="badge">PoE 1 &amp; PoE 2</span><span class="badge">MIT</span><span class="badge">Unofficial fan project</span></p>
+  <p class="lead">A small bar under Path of Exile 1 and 2 on Linux and Windows. It appears when the game starts and docks at the bottom of the game's screen.</p>
+  <p><span class="badge">Linux · AppImage</span><span class="badge">Windows (test)</span><span class="badge">PoE 1 &amp; PoE 2</span><span class="badge">MIT</span><span class="badge">Unofficial fan project</span></p>
   <a class="button" href="https://github.com/Indiefiction/poe-bar/releases/latest">Download</a>
   <a class="button" href="https://github.com/Indiefiction/poe-bar">Source code</a>
   <figure>
@@ -26,6 +26,7 @@
   <h2>Install</h2>
 <pre><code>chmod +x PoE-Bar-*-x86_64.AppImage
 ./PoE-Bar-*-x86_64.AppImage</code></pre>
+  <p>Windows: unpack the ZIP and start <code>PoE-Bar.exe</code>. It is not signed yet, so SmartScreen asks once (<em>More info → Run anyway</em>).</p>
   <p>PoE Bar starts in the tray. Height, screen, font size and autostart are in its menu. Run the game in <em>Windowed</em> mode and maximize it; it then ends above the bar.</p>
   <p class="note">Tested on Ubuntu, Debian, Fedora, openSUSE and Alpine (x86_64). Docks on KDE Plasma, Hyprland, Sway and other Wayland desktops with layer-shell, and on X11. GNOME: the tray needs the AppIndicator extension.</p>
 </section>

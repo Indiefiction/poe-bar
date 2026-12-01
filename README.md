@@ -1,10 +1,10 @@
 # PoE Bar
 
-A lightweight bar for Linux that sits below **Path of Exile 1 and 2**: links for the game you are playing, a regex clipboard and live currency rates with price history.
+A lightweight bar for Linux and Windows that sits below **Path of Exile 1 and 2**: links for the game you are playing, a regex clipboard and live currency rates with price history.
 
 ![PoE Bar under Path of Exile 2](docs/assets/img/bar.png)
 
-Open source (MIT) · AppImage for any Linux distribution · PoE 1 and PoE 2 · **[Project page](https://indiefiction.github.io/poe-bar/)**
+Open source (MIT) · AppImage for any Linux distribution · Windows build (test) · PoE 1 and PoE 2 · **[Project page](https://indiefiction.github.io/poe-bar/)**
 
 > PoE Bar is a fan project and is not affiliated with or endorsed by Grinding Gear Games.
 
@@ -44,6 +44,10 @@ chmod +x PoE-Bar-*-x86_64.AppImage
 ```
 
 It starts in the tray and shows the bar while PoE 1 or PoE 2 runs. In the game, set *Options → Graphics → Display mode* to **Windowed** and maximize the window. Opening the AppImage a second time opens the settings.
+
+### Windows (test build)
+
+Unpack `PoE-Bar-*-windows-x64.zip` and start `PoE-Bar\PoE-Bar.exe`. It is not signed yet: SmartScreen asks once (*More info → Run anyway*). Like the AppImage it starts in the tray and docks the bar at the bottom of the game's screen as an app bar, the strip Windows keeps free like for the taskbar; run the game **Windowed** and maximized. Settings live in `%APPDATA%\poe-bar`. Built by `packaging/windows/build.sh` on GitHub Actions (`.github/workflows/windows.yml`), which also runs a smoke test with a stand-in game window.
 
 ### From source (KDE Plasma 6)
 
