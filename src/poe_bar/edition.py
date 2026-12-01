@@ -5,13 +5,19 @@
 "appimage"  the AppImage for any distribution: the bar docks itself at the
             bottom of the game's screen (layer-shell or X11 dock), lives in the
             tray, opens links in the default browser. Nothing else is placed.
+"windows"   the Windows build: like the AppImage, the bar docks itself as an
+            app bar (the screen edge Windows keeps free, like for the taskbar).
 
-The AppImage's launcher sets POEBAR_EDITION=appimage; `poe-bar --edition
-appimage` does the same from the source checkout (for tests).
+The AppImage's launcher sets POEBAR_EDITION=appimage, the Windows launcher
+POEBAR_EDITION=windows; `poe-bar --edition appimage` does the same from the
+source checkout (for tests).
 """
 import os
+import sys
 
-EDITION = "appimage" if os.environ.get("POEBAR_EDITION") == "appimage" else "pc"
+WINDOWS = sys.platform == "win32"
+_env = os.environ.get("POEBAR_EDITION")
+EDITION = "windows" if WINDOWS else "appimage" if _env == "appimage" else "pc"
 
 
 def set_edition(name):
@@ -22,3 +28,8 @@ def set_edition(name):
 
 def is_appimage():
     return EDITION == "appimage"
+
+
+def is_standalone():
+    """Tray icon, docks itself, default browser: the AppImage and the Windows build."""
+    return EDITION in ("appimage", "windows")

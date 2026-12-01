@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Windows build (work in progress, branch `windows`): docks as an app bar at the bottom of the game's screen, tray icon, autostart through the registry; built and smoke-tested with a stand-in game window on GitHub Actions
 - AppImage for any x86_64 distribution (tested on Ubuntu 22.04/24.04, Debian 12, Fedora 45, openSUSE Tumbleweed, Alpine 3.24; also without FUSE). Starts in the tray and shows the bar while PoE runs, docked at the bottom of the screen the game is on: layer-shell on Wayland (KDE Plasma, Hyprland, Sway, niri, COSMIC, labwc, Wayfire), a dock window on X11 and GNOME. Tray menu: height, screen, font size, start with login, settings. Links open in the default browser; no KWin, no overlay browser, no trade tool button. Bundles Python, GTK 4 and the Noto Serif fonts with all license texts. Built by `packaging/build-appimage.sh` in a clean Arch root.
 - Font size setting (automatic, small, medium, large) in the settings window
 - The interface is in English

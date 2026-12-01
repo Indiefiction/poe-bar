@@ -11,6 +11,8 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import GdkPixbuf, GLib  # noqa: E402
 
+from .config import CACHE_DIR  # noqa: E402
+
 DECO = {
     # trim = silver lines; glow = small accent (statue highlights, gems, lamp tint)
     "poe1": {"trim": (0.76, 0.78, 0.82), "glow": (1.0, 0.70, 0.40)},
@@ -18,7 +20,7 @@ DECO = {
 }
 TAU = 6.283185307179586
 ANIM = {"on": True, "fps": 15}
-TEX_DIR = os.path.expanduser("~/.cache/poe-bar/textures")
+TEX_DIR = os.path.join(CACHE_DIR, "textures")
 # name: (width, height, noise cell sizes, base grey, contrast, vein strength, seed, turbulence)
 MARBLE = {
     "bg": (640, 160, (80, 40, 20, 10), 19, 8, 0.26, 7, (3.6, 5.0)),

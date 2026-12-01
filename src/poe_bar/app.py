@@ -1,6 +1,7 @@
 """The bar itself: window, links, run panel, regex clipboard, rates, game detection, overlay browser."""
 import os
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -23,6 +24,7 @@ from .economy import Economy, fmt, wiki_url
 from .gallery import Frieze, Niche, Pilaster
 from .gfx import ANIM, DECO, anim_time, grey_icon, marble_texture
 from .layout import make_layout
+from .layout.dock import named_monitors
 from .settings import HEIGHT_MAX, HEIGHT_MIN, SettingsWindow
 from .style import CSS
 
@@ -119,9 +121,9 @@ def tier_for(width):
 
 class PoeBar(Gtk.Application):
     def __init__(self, config_path=CONFIG_PATH, demo=None, quit_after=0, layout=None, size=None):
-        self.appimage = edition.is_appimage()
+        self.standalone = edition.is_standalone()
         # own id per edition: the AppImage and a source checkout can run side by side
-        super().__init__(application_id=APP_ID + (".appimage" if self.appimage else ""),
+        super().__init__(application_id=APP_ID + ("" if edition.EDITION == "pc" else "." + edition.EDITION),
                          flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.config_path = config_path
         self.config = load_json(config_path, {})
@@ -130,13 +132,14 @@ class PoeBar(Gtk.Application):
         self.size_override = size     # (width, height) to simulate another monitor (tests, screenshots)
         self.tier, self.rate_cols = None, 3
         self.rate_card_w = 190
-        if self.appimage:  # docks itself on the game's screen; "monitor" belongs to the PC edition
+        if self.standalone:  # docks itself on the game's screen; "monitor" belongs to the PC edition
             self.layout = make_layout({"monitor": self.config.get("dock_monitor", "game"), "bar_height": 160},
                                       layout or "dock")
         else:
             self.layout = make_layout({"monitor": self.config.get("monitor", "primary"), "bar_height": 160},
                                       layout or self.config.get("layout", "auto"))
-        self.connect("shutdown", lambda *_: (self.stop_gamelog(), self.layout.stop()))
+        self.connect("shutdown", lambda *_: (self.stop_gamelog(), self.layout.stop(),
+                                             self.tray and hasattr(self.tray, "close") and self.tray.close()))
         act = Gio.SimpleAction.new("settings", None)
         act.connect("activate", lambda *_: self.open_settings() if self.win else setattr(self, "settings_at_start", True))
         self.add_action(act)
@@ -166,7 +169,7 @@ class PoeBar(Gtk.Application):
     # --- lifecycle
     def do_activate(self):
         if self.win:
-            if self.appimage:
+            if self.standalone:
                 self.open_settings()  # AppImage opened again: show the settings
             else:
                 self.win.present()
@@ -201,11 +204,11 @@ class PoeBar(Gtk.Application):
         self.fit_type()
         self.win.set_resizable(False)
         self.build()
-        if self.appimage:  # no KWin: no overlay browser to toggle, no trade tool button
+        if self.standalone:  # no KWin: no overlay browser to toggle, no trade tool button
             self.tcol.set_visible(False)
             self.pilasters[0].set_visible(False)
         self.apply_tier(force=True)
-        if self.appimage:
+        if self.standalone:
             autostart.refresh()
             self.start_tray()
         self.watch_monitors()
@@ -218,8 +221,9 @@ class PoeBar(Gtk.Application):
         self.last_tick = time.monotonic()
         self.kick_anim()
         self.refresh_rates()
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, lambda: (self.quit(), False)[1])  # SIGTERM: unload cleanly
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 2, lambda: (self.quit(), False)[1])   # Ctrl+C
+        if hasattr(GLib, "unix_signal_add") and not edition.WINDOWS:
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, lambda: (self.quit(), False)[1])  # SIGTERM: unload cleanly
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 2, lambda: (self.quit(), False)[1])   # Ctrl+C
         if self.quit_after:
             GLib.timeout_add_seconds(self.quit_after, lambda: (self.quit(), False)[1])
         if os.environ.get("POEBAR_SELFTEST"):
@@ -240,8 +244,23 @@ class PoeBar(Gtk.Application):
                "type": [c for c in ("short", "large", "compact") if self.win.has_css_class(c)],
                "trade_column": self.tcol.get_visible(),
                "tray": bool(self.tray and self.tray.registered),
-               "fonts_bundled": os.path.isdir(fonts.FONT_DIR)}
-        print("SELFTEST " + json.dumps(rep, ensure_ascii=False), flush=True)
+               "fonts_bundled": os.path.isdir(fonts.FONT_DIR), "fonts_registered": fonts.REGISTERED,
+               "log": getattr(self.follower, "path", None)}
+        if os.environ.get("POEBAR_SELFTEST_AUTOSTART"):  # turn autostart on and off again
+            on = autostart.enable()
+            was = autostart.enabled()
+            off = autostart.disable()
+            rep["autostart"] = {"enable_error": on, "enabled": was, "disable_error": off,
+                                "after_disable": autostart.enabled()}
+        dock = getattr(self.layout, "dock", None)
+        if dock is not None and getattr(dock, "placed", None):
+            rep["appbar"] = dock.placed
+        line = "SELFTEST " + json.dumps(rep, ensure_ascii=False)
+        if os.environ.get("POEBAR_SELFTEST_OUT"):  # the Windows build has no console
+            with open(os.environ["POEBAR_SELFTEST_OUT"], "w", encoding="utf-8") as f:
+                f.write(line + "\n")
+        if sys.stdout:
+            print(line, flush=True)
         self.quit()
         return False
 
@@ -250,13 +269,11 @@ class PoeBar(Gtk.Application):
         if self.size_override:
             return self.size_override
         want = self.layout.output
-        monitors = Gdk.Display.get_default().get_monitors()
         first = None
-        for i in range(monitors.get_n_items()):
-            m = monitors.get_item(i)
+        for name, m in named_monitors():
             g = m.get_geometry()
             first = first or (g.width, g.height)
-            if want and m.get_connector() == want:
+            if want and name == want:
                 return g.width, g.height
         return first or (2560, 1440)
 
@@ -296,7 +313,7 @@ class PoeBar(Gtk.Application):
         self.tier, self.rate_cols = name, t["rate_cols"]
         self.tog.set_size_request(t["toggle"], -1)
         # AppImage: the room of the browser/trade-tool column (plus its pilaster) goes to the links
-        self.links.set_size_request(t["links"] + (t["toggle"] + 12 + 14 if self.appimage else 0), -1)
+        self.links.set_size_request(t["links"] + (t["toggle"] + 12 + 14 if self.standalone else 0), -1)
         run_on = bool(self.config.get("game_log", True))
         self.runbox.set_visible(run_on)
         self.pilasters[2].set_visible(run_on)
@@ -383,7 +400,11 @@ class PoeBar(Gtk.Application):
         return True
 
     def start_tray(self):
-        from .tray import Tray, icon_pixmaps
+        from .tray import icon_pixmaps
+        if edition.WINDOWS:
+            from .tray_win import Tray
+        else:
+            from .tray import Tray
         from .gfx import draw_app_icon
         try:
             self.tray = Tray("poe-bar", "PoE Bar", icon_pixmaps(draw_app_icon), self.tray_menu(),
@@ -428,10 +449,8 @@ class PoeBar(Gtk.Application):
              "on": lambda e: self.set_dock_monitor("primary")},
             {"separator": True},
         ]
-        mons = Gdk.Display.get_default().get_monitors()
-        for i in range(mons.get_n_items()):
-            m = mons.get_item(i)
-            c, g = m.get_connector() or "?", m.get_geometry()
+        for c, m in named_monitors():
+            g = m.get_geometry()
             screens_menu.append({"label": f"{c}  ({g.width} × {g.height})", "radio": True, "state": want == c,
                                  "on": lambda e, c=c: self.set_dock_monitor(c)})
         size = self.config.get("font_size", "auto")
@@ -447,7 +466,7 @@ class PoeBar(Gtk.Application):
             {"label": "Screen", "children": screens_menu},
             {"label": "Font size", "children": sizes},
             {"label": "Start with login", "check": True, "state": autostart.enabled(),
-             "enabled": bool(autostart.appimage_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
+             "enabled": bool(autostart.program_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
             {"separator": True},
             {"label": "Settings…", "on": lambda e: self.open_settings()},
             {"label": "Quit", "on": lambda e: self.quit()},
@@ -1060,7 +1079,7 @@ class PoeBar(Gtk.Application):
     def on_link(self, _b, url):
         if callable(url):
             url = url(self.league_name())
-        if self.appimage or self.config.get("browser", "overlay") != "overlay":
+        if self.standalone or self.config.get("browser", "overlay") != "overlay":
             try:
                 Gio.AppInfo.launch_default_for_uri(url, None)
             except Exception as e:
@@ -1609,16 +1628,17 @@ def main(argv=None):
     ap.add_argument("--quit-after", type=int, default=0, metavar="SECONDS", help="quit automatically (for tests)")
     ap.add_argument("--layout", choices=["auto", "kwin", "dock", "none"],
                     help="window layout backend (default: config or auto; the AppImage edition: dock)")
-    ap.add_argument("--edition", choices=["pc", "appimage"],
-                    help="pc: KWin, overlay browser, trade tool; appimage: docks itself, tray icon "
-                         "(default: pc, or appimage inside the AppImage)")
+    ap.add_argument("--edition", choices=["pc", "appimage", "windows"],
+                    help="pc: KWin, overlay browser, trade tool; appimage: docks itself, tray icon; "
+                         "windows: the same as an app bar (default: pc, appimage inside the AppImage, "
+                         "windows on Windows)")
     ap.add_argument("--size", metavar="WxH", help="pretend the main display has this size (tests, screenshots)")
     ap.add_argument("--settings", action="store_true", help="open the settings window (in the running bar, if any)")
     ap.add_argument("--version", action="version", version=f"poe-bar {__version__}")
     args = ap.parse_args(argv)
     if args.edition:
         edition.set_edition(args.edition)
-    if edition.is_appimage():
+    if edition.is_appimage() and not edition.WINDOWS:
         reexec_for_dock()
     size = tuple(int(v) for v in args.size.lower().split("x")) if args.size else None
     app = PoeBar(args.config, args.demo, args.quit_after, args.layout, size)

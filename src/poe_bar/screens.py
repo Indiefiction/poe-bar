@@ -112,7 +112,16 @@ def game_window(pids=(), d=None):
 def game_output(pids=()):
     """Name of the output that shows most of the game window, or None.
 
-    Returns (name, details) where details explains the result for diagnostics."""
+    Returns (name, details) where details explains the result for diagnostics.
+    Windows: the screen Windows puts the game window on, named like the bar's
+    screen list ("Screen 1", …, see layout/dock.py)."""
+    import sys
+    if sys.platform == "win32":
+        from . import win32
+        from .layout.dock import _gdk_monitors, name_of
+        info, details = win32.game_monitor(pids)
+        m = win32.gdk_monitor_for(info, _gdk_monitors())
+        return (name_of(m) if m is not None else None), details
     d = _display()
     if d is None:
         return None, "no X11 (DISPLAY missing or unreachable)"

@@ -59,6 +59,17 @@ The KWin script (`src/poe_bar/kwin/poe-layout.js`) only sets position, size, bor
 - **Actions:** `org.gtk.Actions` on `local.poebar.appimage`: `settings` and `open-url` as above; nothing calls `open-url` in this edition.
 - **Fonts:** the bundled Noto Serif fonts are added to fontconfig for this process only; nothing is installed.
 
+## Windows build
+
+Work in progress (branch `windows`, built by `.github/workflows/windows.yml`).
+
+- **Reads:** the process list (`CreateToolhelp32Snapshot`: names and ids), the program path of `PathOfExile*.exe` (`QueryFullProcessImageNameW`, to tell PoE 1 from PoE 2 and find `logs\Client.txt` next to it), whether it still runs (`GetExitCodeProcess`), where its windows are (`EnumWindows`, `GetWindowRect`, `MonitorFromWindow`). Nothing else of the game is touched.
+- **Docking:** the bar registers its own window as an app bar (`SHAppBarMessage`): Windows keeps the strip at the bottom of one screen free, like for the taskbar. It is given back while the bar is hidden and on exit.
+- **Tray icon:** `Shell_NotifyIconW` with a hidden window of PoE Bar for its clicks.
+- **Writes:** settings in `%APPDATA%\poe-bar\config.json`, cache in `%LOCALAPPDATA%\poe-bar\cache\`, messages in `%LOCALAPPDATA%\poe-bar\poe-bar.log`. *Start with login* writes the value `PoE Bar` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` (pointing at `PoE-Bar.exe`); turning it off deletes it.
+- **Fonts:** the bundled Noto Serif fonts are added for this process only (Pango's font map, or `AddFontResourceExW` with `FR_PRIVATE`); nothing is installed.
+- **Not signed:** the build has no code signature yet, so Windows SmartScreen warns on the first start. Check the SHA-256 checksum next to the download.
+
 ## Processes
 
 - *AppImage:* hands links you click to the desktop's default browser (`Gio.AppInfo.launch_default_for_uri`). Programs it starts get an environment without the AppImage's library paths.

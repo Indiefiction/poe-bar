@@ -68,19 +68,17 @@ class SettingsWindow(Gtk.Window):
         self.auto.connect("toggled", self.on_auto)
 
         # --- monitor (PC edition: where KWin puts game and bar; AppImage: where the bar docks)
-        if app.appimage:
+        if app.standalone:
             names, self.connectors = ["Screen of the game (automatic)", "Main screen"], ["game", "primary"]
             want = app.config.get("dock_monitor", "game")
         else:
             names, self.connectors = ["Main screen (automatic)"], ["primary"]
             want = app.config.get("monitor", "primary")
-        monitors = Gdk.Display.get_default().get_monitors()
-        for i in range(monitors.get_n_items()):
-            m = monitors.get_item(i)
+        from .layout.dock import named_monitors
+        for name, m in named_monitors():
             g = m.get_geometry()
-            if m.get_connector():
-                self.connectors.append(m.get_connector())
-                names.append(f"{m.get_connector()}  ({g.width} × {g.height})")
+            self.connectors.append(name)
+            names.append(f"{name}  ({g.width} × {g.height})")
         self.monitor = Gtk.DropDown.new_from_strings(names)
         self.monitor.set_selected(self.connectors.index(want) if want in self.connectors else 0)
         self.monitor.connect("notify::selected", self.on_monitor)
@@ -96,11 +94,11 @@ class SettingsWindow(Gtk.Window):
         self.add_row("Font size", self.fsize)
 
         # --- start with the desktop (AppImage edition)
-        if app.appimage:
-            from .autostart import appimage_path, enabled
+        if app.standalone:
+            from .autostart import program_path, enabled
             self.autostart = Gtk.Switch(active=enabled())
             self.autostart.set_halign(Gtk.Align.START)
-            self.autostart.set_sensitive(bool(appimage_path()))
+            self.autostart.set_sensitive(bool(program_path()))
             self.autostart.connect("notify::active", lambda sw, _p: self.app.set_autostart(sw.get_active()))
             self.add_row("Autostart", self.autostart,
                          self.hint("Starts in the tray when you log in; the bar appears as soon as PoE runs."))
@@ -155,7 +153,7 @@ class SettingsWindow(Gtk.Window):
                                                       "Default browser"])
         self.browser.set_selected(0 if app.config.get("browser", "overlay") == "overlay" else 1)
         self.browser.connect("notify::selected", self.on_browser)
-        if not app.appimage:
+        if not app.standalone:
             self.add_row("Open links in", self.browser)
 
         foot = Gtk.Box(spacing=8)
@@ -194,7 +192,7 @@ class SettingsWindow(Gtk.Window):
 
     def update_hint(self, height):
         mw, mh = self.app.monitor_size()
-        if self.app.appimage:
+        if self.app.standalone:
             self.size_hint.set_label(f"The bar will be {mw} × {height} px; a maximized game window "
                                      f"ends above it ({mw} × {mh - height} px). Changes apply at once.")
         else:
@@ -231,7 +229,7 @@ class SettingsWindow(Gtk.Window):
 
     def on_monitor(self, dd, _pspec):
         value = self.connectors[dd.get_selected()]
-        if self.app.appimage:
+        if self.app.standalone:
             self.app.set_dock_monitor(value)
             return
         self.app.config["monitor"] = value

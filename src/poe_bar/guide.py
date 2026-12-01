@@ -16,11 +16,11 @@ import os
 import re
 from collections import OrderedDict
 
-from .config import load_json, save_json
+from .config import CACHE_DIR, load_json, save_json
 from .gamelog import area_kind
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "exile-ui")
-STATE_PATH = os.path.expanduser("~/.cache/poe-bar/guide.json")
+STATE_PATH = os.path.join(CACHE_DIR, "guide.json")
 FIRST_AREA = {"poe1": "1_1_1", "poe2": "g1_1"}  # a new character starts here
 ACT_NAMES = {
     "poe1": [f"Act {i}" for i in range(1, 11)] + ["Endgame"],

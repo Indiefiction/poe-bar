@@ -7,7 +7,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from .config import CACHE_PATH, UA, load_json, save_json
+from .config import CACHE_DIR, CACHE_PATH, UA, load_json, save_json
 from .detect import GAMES
 
 # Currencies in the price grid: the Divine base rate, then every currency poe.ninja
@@ -16,7 +16,7 @@ from .detect import GAMES
 BASE_SERIES = {"poe1": ("divine-orb", "chaos", "C"), "poe2": ("divine-orb", "exalted", "Ex")}
 # currencies worth less than one Divine are priced in this smaller unit instead
 SMALL_UNIT = {"poe1": ("chaos", "C"), "poe2": ("exalted", "Ex")}
-DESC_PATH = os.path.expanduser("~/.cache/poe-bar/descriptions.json")
+DESC_PATH = os.path.join(CACHE_DIR, "descriptions.json")
 DESC_TTL = 7 * 24 * 3600   # item texts hardly ever change
 WIKI = {"poe1": "https://www.poewiki.net/w/api.php", "poe2": "https://www.poe2wiki.net/w/api.php"}
 
@@ -26,7 +26,7 @@ def wiki_url(game, name):
     base = WIKI[game].replace("/w/api.php", "/wiki/")
     return base + urllib.parse.quote(name.replace(" ", "_"), safe="'")
 ICON_HOST = "https://web.poecdn.com"
-ICON_DIR = os.path.expanduser("~/.cache/poe-bar/icons")
+ICON_DIR = os.path.join(CACHE_DIR, "icons")
 
 
 def http_json(url):

@@ -1,0 +1,286 @@
+"""Windows: processes, windows, screens and the app bar, with ctypes only.
+
+What PoE Bar asks Windows for, all read only except its own window:
+  processes   CreateToolhelp32Snapshot (names and ids), QueryFullProcessImageNameW
+              (the game's folder, to find logs/Client.txt), GetExitCodeProcess
+  windows     EnumWindows + GetWindowThreadProcessId + GetWindowRect: where the
+              game window is; MonitorFromWindow: on which screen
+  app bar     SHAppBarMessage for the bar's own window: Windows keeps the strip
+              at the bottom of one screen free, like for the taskbar, so a
+              maximized game ends above the bar
+"""
+import ctypes
+import os
+from ctypes import wintypes as wt
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+
+LRESULT = ctypes.c_ssize_t
+TH32CS_SNAPPROCESS = 0x2
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+STILL_ACTIVE = 259
+INVALID_HANDLE = ctypes.c_void_p(-1).value
+MONITOR_DEFAULTTONEAREST = 2
+MONITOR_DEFAULTTOPRIMARY = 1
+MONITORINFOF_PRIMARY = 1
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD),
+                ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD),
+                ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
+                ("szExeFile", wt.WCHAR * 260)]
+
+
+class MONITORINFOEXW(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT),
+                ("dwFlags", wt.DWORD), ("szDevice", wt.WCHAR * 32)]
+
+
+class APPBARDATA(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("hWnd", wt.HWND), ("uCallbackMessage", wt.UINT),
+                ("uEdge", wt.UINT), ("rc", wt.RECT), ("lParam", wt.LPARAM)]
+
+
+kernel32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+kernel32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+kernel32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+kernel32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+kernel32.OpenProcess.restype = wt.HANDLE
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
+kernel32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
+kernel32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+kernel32.GetCurrentProcessId.restype = wt.DWORD
+
+WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+MONITORENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HMONITOR, wt.HDC, ctypes.POINTER(wt.RECT), wt.LPARAM)
+user32.EnumWindows.argtypes = [WNDENUMPROC, wt.LPARAM]
+user32.EnumDisplayMonitors.argtypes = [wt.HDC, ctypes.POINTER(wt.RECT), MONITORENUMPROC, wt.LPARAM]
+user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+user32.GetWindowThreadProcessId.restype = wt.DWORD
+user32.IsWindowVisible.argtypes = [wt.HWND]
+user32.IsIconic.argtypes = [wt.HWND]
+user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+user32.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
+user32.MonitorFromWindow.restype = wt.HMONITOR
+user32.MonitorFromPoint.argtypes = [wt.POINT, wt.DWORD]
+user32.MonitorFromPoint.restype = wt.HMONITOR
+user32.GetMonitorInfoW.argtypes = [wt.HMONITOR, ctypes.POINTER(MONITORINFOEXW)]
+user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
+user32.GetWindowLongPtrW.argtypes = [wt.HWND, ctypes.c_int]
+user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.SetWindowLongPtrW.argtypes = [wt.HWND, ctypes.c_int, ctypes.c_ssize_t]
+user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+shell32.SHAppBarMessage.argtypes = [wt.DWORD, ctypes.POINTER(APPBARDATA)]
+shell32.SHAppBarMessage.restype = ctypes.c_size_t
+
+
+# --- processes
+
+def processes():
+    """[(pid, exe name)] of all processes."""
+    snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if not snap or snap == INVALID_HANDLE:
+        return []
+    out = []
+    try:
+        e = PROCESSENTRY32W()
+        e.dwSize = ctypes.sizeof(e)
+        ok = kernel32.Process32FirstW(snap, ctypes.byref(e))
+        while ok:
+            out.append((int(e.th32ProcessID), e.szExeFile))
+            ok = kernel32.Process32NextW(snap, ctypes.byref(e))
+    finally:
+        kernel32.CloseHandle(snap)
+    return out
+
+
+def image_path(pid):
+    """Full path of a process's program file, or ""."""
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        n = wt.DWORD(len(buf))
+        return buf.value if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
+def pid_alive(pid):
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not h:
+        return False
+    try:
+        code = wt.DWORD()
+        return bool(kernel32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(h)
+
+
+# --- windows and screens
+
+def windows_of(pids):
+    """[(hwnd, (left, top, right, bottom))] of the visible top-level windows of these processes."""
+    pids = set(int(p) for p in pids)
+    found = []
+
+    def cb(hwnd, _l):
+        pid = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in pids and user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd):
+            r = wt.RECT()
+            if user32.GetWindowRect(hwnd, ctypes.byref(r)):
+                found.append((hwnd, (r.left, r.top, r.right, r.bottom)))
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return found
+
+
+def own_window(title):
+    """The visible top-level window of this process with this title (the bar), or None."""
+    me = kernel32.GetCurrentProcessId()
+    hit = []
+
+    def cb(hwnd, _l):
+        pid = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value == me:
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if buf.value == title:
+                hit.append(hwnd)
+                return False
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return hit[0] if hit else None
+
+
+def monitor_info(hmon):
+    mi = MONITORINFOEXW()
+    mi.cbSize = ctypes.sizeof(mi)
+    if not user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+        return None
+    r = mi.rcMonitor
+    return {"device": mi.szDevice, "rect": (r.left, r.top, r.right, r.bottom),
+            "primary": bool(mi.dwFlags & MONITORINFOF_PRIMARY)}
+
+
+def monitors():
+    """[{"device", "rect", "primary"}] of all screens, in physical pixels."""
+    out = []
+
+    def cb(hmon, _hdc, _r, _l):
+        info = monitor_info(hmon)
+        if info:
+            out.append(info)
+        return True
+
+    user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(cb), 0)
+    return out
+
+
+def game_monitor(pids):
+    """(monitor info, details) of the screen showing the largest window of these processes."""
+    wins = windows_of(pids)
+    wins = [(h, r) for h, r in wins if r[2] - r[0] >= 200 and r[3] - r[1] >= 200]
+    if not wins:
+        return None, "game window not found"
+    hwnd, r = max(wins, key=lambda w: (w[1][2] - w[1][0]) * (w[1][3] - w[1][1]))
+    info = monitor_info(user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST))
+    if not info:
+        return None, "no screen for the game window"
+    return info, f"window {r[2] - r[0]}x{r[3] - r[1]}+{r[0]}+{r[1]} on {info['device']}"
+
+
+def gdk_monitor_for(info, gdk_monitors):
+    """The GDK monitor that is this Windows screen (matched by geometry), or None.
+
+    GDK reports logical pixels (physical / scale); Windows physical ones."""
+    if not info or not gdk_monitors:
+        return None
+    l, t, r, b = info["rect"]
+
+    def miss(m):
+        g = m.get_geometry()
+        s = (m.get_scale() if hasattr(m, "get_scale") else m.get_scale_factor()) or 1
+        return (abs(g.width * s - (r - l)) + abs(g.height * s - (b - t))) * 10 + \
+            abs(g.x * s - l) + abs(g.y * s - t)
+
+    return min(gdk_monitors, key=miss)
+
+
+def primary_monitor():
+    return monitor_info(user32.MonitorFromPoint(wt.POINT(0, 0), MONITOR_DEFAULTTOPRIMARY))
+
+
+# --- the app bar
+
+ABM_NEW, ABM_REMOVE, ABM_QUERYPOS, ABM_SETPOS = 0, 1, 2, 3
+ABE_BOTTOM = 3
+GWL_EXSTYLE = -20
+WS_EX_TOOLWINDOW = 0x80
+WS_EX_APPWINDOW = 0x40000
+HWND_TOPMOST = wt.HWND(-1)
+SWP_NOACTIVATE = 0x10
+SWP_SHOWWINDOW = 0x40
+WM_APPBAR = 0x8000 + 0x50  # WM_APP + 0x50, the bar's callback message (unused: re-applied on a timer)
+
+
+class AppBar:
+    """One window registered as app bar at the bottom of one screen."""
+
+    def __init__(self):
+        self.hwnd = None
+
+    def _data(self):
+        d = APPBARDATA()
+        d.cbSize = ctypes.sizeof(d)
+        d.hWnd = self.hwnd
+        return d
+
+    def attach(self, hwnd):
+        if self.hwnd == hwnd:
+            return
+        self.remove()
+        self.hwnd = hwnd
+        # no taskbar button, no Alt+Tab entry: the tray icon is the way in
+        ex = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+        user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
+        d = self._data()
+        d.uCallbackMessage = WM_APPBAR
+        shell32.SHAppBarMessage(ABM_NEW, ctypes.byref(d))
+
+    def place(self, rect, height):
+        """Reserve `height` physical pixels at the bottom of the screen `rect` and move the window there."""
+        if not self.hwnd:
+            return None
+        l, t, r, b = rect
+        d = self._data()
+        d.uEdge = ABE_BOTTOM
+        d.rc = wt.RECT(l, b - height, r, b)
+        shell32.SHAppBarMessage(ABM_QUERYPOS, ctypes.byref(d))
+        d.rc.top = d.rc.bottom - height  # Windows may move the bottom up (above a taskbar there)
+        shell32.SHAppBarMessage(ABM_SETPOS, ctypes.byref(d))
+        x, y, w, h = d.rc.left, d.rc.top, d.rc.right - d.rc.left, d.rc.bottom - d.rc.top
+        user32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        return (x, y, w, h)
+
+    def remove(self):
+        if self.hwnd:
+            shell32.SHAppBarMessage(ABM_REMOVE, ctypes.byref(self._data()))
+            self.hwnd = None
+
+
+def environment():
+    import platform
+    return {"windows": platform.version(), "LOCALAPPDATA": bool(os.environ.get("LOCALAPPDATA"))}

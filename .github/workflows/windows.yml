@@ -1,0 +1,54 @@
+name: Windows build
+
+on:
+  push:
+    branches: [windows]
+    paths: ["src/**", "packaging/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            zip
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-gobject
+            mingw-w64-ucrt-x86_64-python-cairo
+            mingw-w64-ucrt-x86_64-pyinstaller
+
+      - name: Build
+        shell: msys2 {0}
+        run: bash packaging/windows/build.sh
+
+      - name: Test
+        shell: pwsh
+        run: ./packaging/windows/test.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PoE-Bar-windows
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/*-packages.txt
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: build/windows/test/

@@ -5,12 +5,17 @@ niri, COSMIC, labwc, Wayfire). The compositor keeps the strip free like for a
 taskbar, so maximized windows end above it.
 X11 (X11 sessions, and GNOME through XWayland): a window of type DOCK with
 _NET_WM_STRUT_PARTIAL, placed with python-xlib.
+Windows: an app bar (SHAppBarMessage, see win32.py): Windows keeps the strip
+free like for the taskbar. It is given back while the bar is hidden.
 
 Call preload() before GTK is imported: gtk4-layer-shell must be loaded before
 libwayland-client.
 """
 import ctypes
 import os
+import sys
+
+WINDOWS = sys.platform == "win32"
 
 _preloaded = False
 
@@ -18,6 +23,8 @@ _preloaded = False
 def preload():
     """Load gtk4-layer-shell ahead of GTK. Returns True if the library is there."""
     global _preloaded
+    if WINDOWS:
+        return False
     for name in ("libgtk4-layer-shell.so.0", "libgtk4-layer-shell.so"):
         try:
             ctypes.CDLL(name)
@@ -54,8 +61,21 @@ class Dock:
     def __init__(self, win, height, monitor=None, namespace="poe-bar"):
         self.win, self.height, self.monitor = win, height, monitor
         self.ls = layer_shell()
-        self.mode = "layer-shell" if self.ls else "x11" if backend() == "x11" else "plain"
-        if self.ls:
+        self.appbar = None
+        self.placed = None  # Windows: (x, y, width, height) of the app bar in physical pixels
+        if WINDOWS:
+            self.mode = "appbar"
+        else:
+            self.mode = "layer-shell" if self.ls else "x11" if backend() == "x11" else "plain"
+        if self.mode == "appbar":
+            from gi.repository import GLib
+            from .win32 import AppBar
+            self.appbar = AppBar()
+            win.set_decorated(False)
+            # the bar's own window exists once it is mapped; the strip is free again while it is hidden
+            win.connect("map", lambda *_: GLib.timeout_add(50, lambda: self._win_apply() and False))
+            win.connect("unmap", lambda *_: self.appbar.remove())
+        elif self.ls:
             LS = self.ls
             LS.init_for_window(win)
             LS.set_namespace(win, namespace)
@@ -83,6 +103,44 @@ class Dock:
             self.ls.set_monitor(self.win, self.monitor)
         elif self.mode == "x11" and self.win.get_realized():
             self._x11_apply()
+        elif self.mode == "appbar" and self.win.get_mapped():
+            self._win_apply()
+
+    def close(self):
+        if self.appbar:
+            self.appbar.remove()
+
+    def _win_apply(self):
+        """Register the bar as app bar and place it at the bottom of its screen (physical pixels)."""
+        from . import win32
+        hwnd = win32.own_window(self.win.get_title() or "")
+        if not hwnd:
+            return False
+        mon = self.monitor
+        if mon is None:
+            from gi.repository import Gdk
+            mons = Gdk.Display.get_default().get_monitors()
+            mon = mons.get_item(0) if mons.get_n_items() else None
+        rect = None
+        if mon is not None:  # the Windows screen whose geometry matches the GDK monitor
+            g = mon.get_geometry()
+            s = (mon.get_scale() if hasattr(mon, "get_scale") else mon.get_scale_factor()) or 1
+            infos = win32.monitors()
+            scored = [(abs(round(g.width * s) - (i["rect"][2] - i["rect"][0])) * 10
+                       + abs(round(g.x * s) - i["rect"][0]) + abs(round(g.y * s) - i["rect"][1]), i) for i in infos]
+            if scored:
+                rect = min(scored, key=lambda t: t[0])[1]["rect"]
+            scale = s
+        else:
+            scale = 1
+        if rect is None:
+            info = win32.primary_monitor()
+            if not info:
+                return False
+            rect = info["rect"]
+        self.appbar.attach(hwnd)
+        self.placed = self.appbar.place(rect, round(self.height * scale))
+        return False
 
     def _geometry(self):
         """(x, y, width, height) of the target monitor in GDK (logical) pixels."""

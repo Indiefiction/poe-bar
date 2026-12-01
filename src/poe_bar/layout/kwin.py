@@ -15,6 +15,8 @@ import json
 import os
 import subprocess
 
+from ..config import CACHE_DIR
+
 import gi
 
 gi.require_version("Gio", "2.0")
@@ -22,7 +24,7 @@ from gi.repository import Gio, GLib  # noqa: E402
 
 SCRIPT_NAME = "poe-bar-layout"
 TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kwin", "poe-layout.js")
-GENERATED = os.path.expanduser("~/.cache/poe-bar/kwin/poe-layout.js")
+GENERATED = os.path.join(CACHE_DIR, "kwin", "poe-layout.js")
 OLD_INSTALLED = "poe-layout"  # the hand-installed script of the first version
 ACTIONS = {"toggle": "PoEBarToggleBrowser", "show": "PoEBarShowBrowser",
            "hide": "PoEBarHideBrowser", "close": "PoEBarCloseBrowser"}

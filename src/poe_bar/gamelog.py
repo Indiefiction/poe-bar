@@ -203,6 +203,14 @@ def find_log(game, exe_pids=(), override=None):
     if override:
         p = os.path.expanduser(override)
         return p if os.path.isfile(p) else None
+    if os.name == "nt":  # Windows: logs/ lies next to the game's .exe
+        from .detect import GAME_PATHS
+        for pid in exe_pids:
+            exe = GAME_PATHS.get(pid)
+            p = os.path.join(os.path.dirname(exe), "logs", "Client.txt") if exe else ""
+            if p and os.path.isfile(p):
+                return p
+        return _windows_default(game)
     for pid in exe_pids:
         try:
             p = os.path.join(os.readlink(f"/proc/{pid}/cwd"), "logs", "Client.txt")
@@ -226,6 +234,17 @@ def find_log(game, exe_pids=(), override=None):
         p = os.path.realpath(os.path.join(lib, "steamapps", "common", GAME_DIRS[game], "logs", "Client.txt"))
         if os.path.isfile(p):
             found.add(p)
+    return max(found, key=os.path.getmtime) if found else None
+
+
+def _windows_default(game):
+    """The usual install folders on Windows (Steam, the standalone client, Epic)."""
+    pf = [os.environ.get(k) for k in ("ProgramFiles(x86)", "ProgramFiles")]
+    roots = [os.path.join(p, "Steam", "steamapps", "common") for p in pf if p]
+    roots += [os.path.join(p, "Grinding Gear Games") for p in pf if p]
+    roots += [os.path.join(p, "Epic Games") for p in pf if p]
+    found = {os.path.join(r, GAME_DIRS[game], "logs", "Client.txt") for r in roots}
+    found = {p for p in found if os.path.isfile(p)}
     return max(found, key=os.path.getmtime) if found else None
 
 

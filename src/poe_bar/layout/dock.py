@@ -7,9 +7,14 @@ placed and nothing is sent to the compositor beyond the bar's own surface:
   X11      a window of type DOCK with _NET_WM_STRUT_PARTIAL (also GNOME via XWayland)
 Which screen: settings["monitor"] is "game" (the screen the game window is on,
 found over X11, see screens.py), "primary" or a connector name such as "DP-3".
+Windows: an app bar (see win32.py); its screens have no connector names, so they
+are called "Screen 1", "Screen 2", … in the order Windows lists them.
 """
 import os
 import shutil
+import sys
+
+WINDOWS = sys.platform == "win32"
 
 
 def _gdk_monitors():
@@ -21,15 +26,33 @@ def _gdk_monitors():
     return [ms.get_item(i) for i in range(ms.get_n_items())]
 
 
+def named_monitors():
+    """[(name, GdkMonitor)]: the connector ("DP-3"), or "Screen N" where there is none (Windows)."""
+    return [(m.get_connector() or f"Screen {i + 1}", m) for i, m in enumerate(_gdk_monitors())]
+
+
+def name_of(monitor):
+    for name, m in named_monitors():
+        if m == monitor:
+            return name
+    return ""
+
+
 def primary_output():
-    """KDE knows a main display (kscreen-doctor, read only); elsewhere the first screen."""
+    """KDE knows a main display (kscreen-doctor, read only); Windows its main screen;
+    elsewhere the first screen."""
+    if WINDOWS:
+        from .. import win32
+        m = win32.gdk_monitor_for(win32.primary_monitor(), _gdk_monitors())
+        if m is not None:
+            return name_of(m)
     if shutil.which("kscreen-doctor") and "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", ""):
         from .kwin import primary_output as kde_primary
         name = kde_primary()
         if name:
             return name
-    mons = _gdk_monitors()
-    return (mons[0].get_connector() or "") if mons else ""
+    mons = named_monitors()
+    return mons[0][0] if mons else ""
 
 
 class DockLayout:
@@ -54,16 +77,16 @@ class DockLayout:
             self.output = primary_output()
         else:
             self.output = mon
-        names = [m.get_connector() for m in _gdk_monitors()]
+        names = [n for n, _m in named_monitors()]
         if names and self.output not in names:  # unplugged screen: fall back to the main one
             self.output = primary_output()
 
     def monitor(self):
-        mons = _gdk_monitors()
-        for m in mons:
-            if m.get_connector() == self.output:
+        mons = named_monitors()
+        for name, m in mons:
+            if name == self.output:
                 return m
-        return mons[0] if mons else None
+        return mons[0][1] if mons else None
 
     def attach(self, win):
         """Turn the bar window into a dock. Call before the window is shown."""
@@ -76,7 +99,8 @@ class DockLayout:
         return True
 
     def stop(self):
-        pass
+        if self.dock:
+            self.dock.close()
 
     def invoke(self, _action):
         pass
