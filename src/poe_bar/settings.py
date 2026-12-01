@@ -16,7 +16,7 @@ HEIGHT_MIN, HEIGHT_MAX = 120, 320
 
 class SettingsWindow(Gtk.Window):
     def __init__(self, app):
-        super().__init__(title="PoE Bar – Einstellungen")
+        super().__init__(title="PoE Bar – Settings")
         self.app = app
         self.add_css_class("settings")
         self.set_default_size(620, -1)
@@ -29,7 +29,7 @@ class SettingsWindow(Gtk.Window):
         for m in (box.set_margin_start, box.set_margin_end, box.set_margin_top, box.set_margin_bottom):
             m(22)
         self.set_child(box)
-        title = Gtk.Label(label="Einstellungen", xalign=0)
+        title = Gtk.Label(label="Settings", xalign=0)
         title.add_css_class("set-title")
         box.append(title)
 
@@ -49,14 +49,14 @@ class SettingsWindow(Gtk.Window):
         for mark in (136, 160, 200, 240):
             self.scale.add_mark(mark, Gtk.PositionType.BOTTOM, None)
         self.spin = Gtk.SpinButton.new_with_range(HEIGHT_MIN, HEIGHT_MAX, 1)
-        self.auto = Gtk.CheckButton(label="automatisch")
-        self.auto.set_tooltip_text("etwa ein Neuntel der Bildschirmhöhe (160 px bei 1440p)")
+        self.auto = Gtk.CheckButton(label="automatic")
+        self.auto.set_tooltip_text("about a ninth of the screen height (160 px at 1440p)")
         hrow.append(self.scale)
         hrow.append(self.spin)
         hrow.append(self.auto)
         self.size_hint = Gtk.Label(xalign=0, wrap=True)
         self.size_hint.add_css_class("status")
-        self.add_row("Höhe der Leiste", hrow, self.size_hint)
+        self.add_row("Bar height", hrow, self.size_hint)
         self.updating = True
         self.scale.set_value(current)
         self.spin.set_value(current)
@@ -69,10 +69,10 @@ class SettingsWindow(Gtk.Window):
 
         # --- monitor (PC edition: where KWin puts game and bar; AppImage: where the bar docks)
         if app.appimage:
-            names, self.connectors = ["Bildschirm von PoE (automatisch)", "Hauptbildschirm"], ["game", "primary"]
+            names, self.connectors = ["Screen of the game (automatic)", "Main screen"], ["game", "primary"]
             want = app.config.get("dock_monitor", "game")
         else:
-            names, self.connectors = ["Hauptbildschirm (automatisch)"], ["primary"]
+            names, self.connectors = ["Main screen (automatic)"], ["primary"]
             want = app.config.get("monitor", "primary")
         monitors = Gdk.Display.get_default().get_monitors()
         for i in range(monitors.get_n_items()):
@@ -84,16 +84,16 @@ class SettingsWindow(Gtk.Window):
         self.monitor = Gtk.DropDown.new_from_strings(names)
         self.monitor.set_selected(self.connectors.index(want) if want in self.connectors else 0)
         self.monitor.connect("notify::selected", self.on_monitor)
-        self.add_row("Monitor", self.monitor)
+        self.add_row("Screen", self.monitor)
 
         # --- type size
         self.sizes = ["auto", "small", "medium", "large"]
-        self.fsize = Gtk.DropDown.new_from_strings(["automatisch (klein unter 160 px Höhe)", "klein", "mittel",
-                                                    "groß (ab 170 px Höhe)"])
+        self.fsize = Gtk.DropDown.new_from_strings(["automatic (small below 160 px height)", "small", "medium",
+                                                    "large (bar of 170 px or more)"])
         want = app.config.get("font_size", "auto")
         self.fsize.set_selected(self.sizes.index(want) if want in self.sizes else 0)
         self.fsize.connect("notify::selected", lambda dd, _p: self.app.set_font_size(self.sizes[dd.get_selected()]))
-        self.add_row("Schriftgröße", self.fsize)
+        self.add_row("Font size", self.fsize)
 
         # --- start with the desktop (AppImage edition)
         if app.appimage:
@@ -103,71 +103,71 @@ class SettingsWindow(Gtk.Window):
             self.autostart.set_sensitive(bool(appimage_path()))
             self.autostart.connect("notify::active", lambda sw, _p: self.app.set_autostart(sw.get_active()))
             self.add_row("Autostart", self.autostart,
-                         self.hint("Startet mit der Anmeldung im Tray; die Leiste erscheint, sobald PoE läuft."))
+                         self.hint("Starts in the tray when you log in; the bar appears as soon as PoE runs."))
 
         # --- animations
         self.anim = Gtk.Switch(active=bool(app.config.get("animations", True)))
         self.anim.set_halign(Gtk.Align.START)
         self.anim.connect("notify::active", self.on_anim)
-        self.add_row("Animationen", self.anim,
-                     self.hint("Kurze Effekte alle 16–31 s (≈ 0,5 % eines CPU-Kerns). Aus: 0 %."))
+        self.add_row("Animations", self.anim,
+                     self.hint("Short effects every 16–31 s (≈ 0.5 % of one CPU core). Off: 0 %."))
 
         # --- game log (run panel)
         self.glog = Gtk.Switch(active=bool(app.config.get("game_log", True)))
         self.glog.set_halign(Gtk.Align.START)
         self.glog.connect("notify::active", lambda sw, _p: self.app.set_game_log(sw.get_active()))
-        self.add_row("Spiel-Log", self.glog,
-                     self.hint("Gebiet, Map-Timer und Tode aus logs/Client.txt des Spiels. "
-                               "Nur lesen, nichts verlässt den PC."))
+        self.add_row("Game log", self.glog,
+                     self.hint("Area, map timer and deaths from the game's logs/Client.txt. "
+                               "Read only, nothing leaves your PC."))
 
         # --- zone guide (second layer; needs the game log)
         grow = Gtk.Box(spacing=10)
-        self.gauto = Gtk.CheckButton(label="in der Kampagne automatisch zeigen",
+        self.gauto = Gtk.CheckButton(label="show by itself in the campaign",
                                      active=bool(app.config.get("guide_auto", True)))
         self.gauto.connect("toggled", lambda c: self.set_guide("guide_auto", c.get_active()))
-        self.gopt = Gtk.CheckButton(label="optionale Belohnungen",
+        self.gopt = Gtk.CheckButton(label="optional rewards",
                                     active=bool(app.config.get("guide_optionals", True)))
         self.gopt.connect("toggled", lambda c: self.set_guide("guide_optionals", c.get_active()))
         grow.append(self.gauto)
         grow.append(self.gopt)
-        self.add_row("Zonen-Guide", grow,
-                     self.hint("Route, Belohnungen (Uncut Gems, Bücher, Rezepte) und Speedrun-Timer je Zone. "
-                               "Daten: Exile UI (MIT)."))
+        self.add_row("Zone guide", grow,
+                     self.hint("Route, rewards (uncut gems, books, recipes) and speedrun timer per zone. "
+                               "Data: Exile UI (MIT)."))
         mrow = Gtk.Box(spacing=10)
-        self.gmode = Gtk.DropDown.new_from_strings(["Ligastart (ohne Ausrüstung)", "Twink (mit Ausrüstung)"])
+        self.gmode = Gtk.DropDown.new_from_strings(["League start (no gear)", "Twink (with gear)"])
         self.gmode.set_selected(0 if app.config.get("guide_leaguestart", True) else 1)
         self.gmode.connect("notify::selected",
                            lambda dd, _p: self.set_guide("guide_leaguestart", dd.get_selected() == 0))
         self.bandits = ["none", "alira", "kraityn", "oak"]
-        self.gbandit = Gtk.DropDown.new_from_strings(["Banditen: alle töten", "Alira helfen",
-                                                       "Kraityn helfen", "Oak helfen"])
+        self.gbandit = Gtk.DropDown.new_from_strings(["Bandits: kill all", "Help Alira",
+                                                       "Help Kraityn", "Help Oak"])
         want = app.config.get("guide_bandit", "none")
         self.gbandit.set_selected(self.bandits.index(want) if want in self.bandits else 0)
-        self.gbandit.set_tooltip_text("Nur PoE 1, Akt 2")
+        self.gbandit.set_tooltip_text("PoE 1 only, act 2")
         self.gbandit.connect("notify::selected",
                              lambda dd, _p: self.set_guide("guide_bandit", self.bandits[dd.get_selected()]))
         mrow.append(self.gmode)
         mrow.append(self.gbandit)
-        self.add_row("Guide-Route", mrow)
+        self.add_row("Guide route", mrow)
 
         # --- where links open (PC edition; the AppImage always uses the default browser)
-        self.browser = Gtk.DropDown.new_from_strings(["Overlay über dem Spiel (eigenes Firefox-Profil)",
-                                                      "Normaler Standardbrowser"])
+        self.browser = Gtk.DropDown.new_from_strings(["Overlay over the game (own Firefox profile)",
+                                                      "Default browser"])
         self.browser.set_selected(0 if app.config.get("browser", "overlay") == "overlay" else 1)
         self.browser.connect("notify::selected", self.on_browser)
         if not app.appimage:
-            self.add_row("Links öffnen in", self.browser)
+            self.add_row("Open links in", self.browser)
 
         foot = Gtk.Box(spacing=8)
         foot.set_halign(Gtk.Align.END)
         shown = app.config_path.replace(os.path.expanduser("~"), "~", 1)
-        path = Gtk.Label(label=f"Gespeichert in {shown}", xalign=0)
+        path = Gtk.Label(label=f"Saved in {shown}", xalign=0)
         path.set_ellipsize(2)  # Pango.EllipsizeMode.MIDDLE
         path.set_max_width_chars(48)
         path.set_tooltip_text(app.config_path)
         path.add_css_class("status")
         path.set_hexpand(True)
-        close = Gtk.Button(label="Schließen")
+        close = Gtk.Button(label="Close")
         close.add_css_class("range")
         close.connect("clicked", lambda *_: self.close())
         foot.append(path)
@@ -195,11 +195,11 @@ class SettingsWindow(Gtk.Window):
     def update_hint(self, height):
         mw, mh = self.app.monitor_size()
         if self.app.appimage:
-            self.size_hint.set_label(f"Die Leiste wird {mw} × {height} px groß; ein maximiertes Spielfenster "
-                                     f"endet darüber ({mw} × {mh - height} px). Änderungen gelten sofort.")
+            self.size_hint.set_label(f"The bar will be {mw} × {height} px; a maximized game window "
+                                     f"ends above it ({mw} × {mh - height} px). Changes apply at once.")
         else:
-            self.size_hint.set_label(f"Das Spielfenster wird {mw} × {mh - height} px groß, "
-                                     f"die Leiste {mw} × {height} px. Änderungen gelten sofort.")
+            self.size_hint.set_label(f"The game window will be {mw} × {mh - height} px, "
+                                     f"the bar {mw} × {height} px. Changes apply at once.")
 
     # --- handlers: save, then apply live (debounced, the game window follows)
     def on_height(self, value):

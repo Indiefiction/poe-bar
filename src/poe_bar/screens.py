@@ -115,20 +115,20 @@ def game_output(pids=()):
     Returns (name, details) where details explains the result for diagnostics."""
     d = _display()
     if d is None:
-        return None, "kein X11 (DISPLAY fehlt oder nicht erreichbar)"
+        return None, "no X11 (DISPLAY missing or unreachable)"
     try:
         win = game_window(pids, d)
         outs = outputs(d)
     finally:
         d.close()
     if not outs:
-        return None, "keine RandR-Ausgänge"
+        return None, "no RandR outputs"
     if not win:
-        return None, f"Spielfenster nicht gefunden; Ausgänge: {', '.join(o[0] for o in outs)}"
+        return None, f"game window not found; outputs: {', '.join(o[0] for o in outs)}"
     x, y, w, h, how = win
     best, area = None, 0
     for name, ox, oy, ow, oh in outs:
         a = max(0, min(x + w, ox + ow) - max(x, ox)) * max(0, min(y + h, oy + oh) - max(y, oy))
         if a > area:
             best, area = name, a
-    return best, f"Fenster {w}x{h}+{x}+{y} (per {how}) auf {best}"
+    return best, f"window {w}x{h}+{x}+{y} (by {how}) on {best}"

@@ -23,8 +23,8 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "exile-u
 STATE_PATH = os.path.expanduser("~/.cache/poe-bar/guide.json")
 FIRST_AREA = {"poe1": "1_1_1", "poe2": "g1_1"}  # a new character starts here
 ACT_NAMES = {
-    "poe1": [f"Akt {i}" for i in range(1, 11)] + ["Endgame"],
-    "poe2": ["Akt 1", "Akt 2", "Akt 3", "Akt 4", "Interlude 1", "Interlude 2", "Interlude 3", "Endgame"],
+    "poe1": [f"Act {i}" for i in range(1, 11)] + ["Endgame"],
+    "poe2": ["Act 1", "Act 2", "Act 3", "Act 4", "Interlude 1", "Interlude 2", "Interlude 3", "Endgame"],
 }
 ACT_SHORT = {"poe1": [f"A{i}" for i in range(1, 11)] + ["E"],
              "poe2": ["A1", "A2", "A3", "A4", "I1", "I2", "I3", "E"]}
@@ -48,8 +48,8 @@ ICONS = {
 ARROWS = "↑↗→↘↓↙←↖"  # Exile UI's direction icons 0..7, clockwise from north
 REWARD_ICONS = ("skill", "skill2", "support", "support2", "spirit", "spirit2", "exa", "regal", "jeweller",
                 "gcp", "artificer", "rune", "b-rune", "ring", "flasks", "lab", "craft")
-QUEST_ITEMS = {"book": ("Buch: Skill-Punkte", "#f2c14e"), "buff": ("Permanenter Buff", "#f2c14e"),
-               "ascend": ("Aufstiegsprüfung", "#d9a35b")}
+QUEST_ITEMS = {"book": ("Book: skill points", "#f2c14e"), "buff": ("Permanent buff", "#f2c14e"),
+               "ascend": ("Ascendancy trial", "#d9a35b")}
 COLOURS = {"red": "#ff6a5a", "aqua": "#4fe0e0", "yellow": "#f2d84e", "lime": "#8fe04f", "white": "#ffffff"}
 SMALL_WORDS = {"of", "the", "and", "to", "in", "a", "an", "on", "for", "at", "by"}
 ASCENDANCY = {  # PoE 1 ascendancies -> base class (quest rewards are per base class)
@@ -126,7 +126,7 @@ class GuideData:
 
     def act_name(self, act):
         names = ACT_NAMES[self.game]
-        return names[act] if 0 <= act < len(names) else f"Akt {act + 1}"
+        return names[act] if 0 <= act < len(names) else f"Act {act + 1}"
 
     def area_name(self, code):
         a = self.areas.get(code.lower())

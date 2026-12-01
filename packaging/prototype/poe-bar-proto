@@ -109,7 +109,7 @@ class Proto(Gtk.Application):
         self.win = Gtk.Window(application=self, title="PoE Bar")
         self.win.add_css_class("proto")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_start=16, margin_top=10)
-        t = Gtk.Label(label="PoE Bar · Prototyp", xalign=0)
+        t = Gtk.Label(label="PoE Bar · prototype", xalign=0)
         t.add_css_class("title")
         self.info = Gtk.Label(xalign=0)
         self.info2 = Gtk.Label(xalign=0)
@@ -120,7 +120,7 @@ class Proto(Gtk.Application):
         self.dock = dock.Dock(self.win, self.target_height(), self.target_monitor())
         try:
             self.tray = tray.Tray("poe-bar", "PoE Bar", tray.icon_pixmaps(draw_icon), self.menu(),
-                                  on_activate=self.toggle, tooltip="wartet auf Path of Exile")
+                                  on_activate=self.toggle, tooltip="waiting for Path of Exile")
         except GLib.Error as e:
             self.tray, self.report["tray_error"] = None, e.message
         Gdk.Display.get_default().get_monitors().connect("items-changed", lambda *_: self.relayout())
@@ -163,12 +163,12 @@ class Proto(Gtk.Application):
         visible = (bool(self.game) or self.manual) and not self.args.hidden
         mon = self.target_monitor()
         self.dock.apply(self.target_height(), mon)
-        names = {"poe1": "PoE 1", "poe2": "PoE 2", "test": "Testfenster"}
-        status = f"{names.get(self.game, self.game)} läuft" if self.game else "wartet auf Path of Exile"
-        self.info.set_label(f"{status} · Bildschirm {mon.get_connector() if mon else '?'} · "
-                            f"Höhe {self.target_height()} px · Andocken: {self.dock.mode}")
-        tray_state = "kein Tray" if not self.tray else ("Tray aktiv" if self.tray.registered else "Tray: kein Host")
-        self.info2.set_label(f"{dock.backend()} · {tray_state} · {self.game_where[1] or 'Spiel nicht gesucht'}")
+        names = {"poe1": "PoE 1", "poe2": "PoE 2", "test": "test window"}
+        status = f"{names.get(self.game, self.game)} is running" if self.game else "waiting for Path of Exile"
+        self.info.set_label(f"{status} · screen {mon.get_connector() if mon else '?'} · "
+                            f"height {self.target_height()} px · docking: {self.dock.mode}")
+        tray_state = "no tray" if not self.tray else ("tray active" if self.tray.registered else "tray: no host")
+        self.info2.set_label(f"{dock.backend()} · {tray_state} · {self.game_where[1] or 'game not searched'}")
         if self.tray:
             self.tray.set_tooltip(status)
             self.tray.set_menu(self.menu())
@@ -189,23 +189,23 @@ class Proto(Gtk.Application):
             self.monitor_choice = e["value"]
             self.relayout()
 
-        heights = [{"label": "Automatisch", "radio": True, "state": self.height_choice == "auto",
+        heights = [{"label": "Automatic", "radio": True, "state": self.height_choice == "auto",
                     "value": "auto", "on": pick_height}]
         heights += [{"label": f"{h} px", "radio": True, "state": str(self.height_choice) == str(h),
                      "value": h, "on": pick_height} for h in HEIGHTS]
-        mons = [{"label": f"Wie PoE ({self.game_where[0] or '–'})", "radio": True,
+        mons = [{"label": f"Like the game ({self.game_where[0] or '–'})", "radio": True,
                  "state": self.monitor_choice == "game", "value": "game", "on": pick_monitor}]
         mons += [{"label": m.get_connector() or "?", "radio": True, "state": self.monitor_choice == m.get_connector(),
                   "value": m.get_connector(), "on": pick_monitor} for m in self.monitors()]
-        status = "PoE läuft" if self.game else "Wartet auf Path of Exile"
+        status = "PoE is running" if self.game else "Waiting for Path of Exile"
         return [
             {"label": status, "enabled": False},
             {"separator": True},
-            {"label": "Leiste immer zeigen", "check": True, "state": self.manual, "on": lambda e: self.toggle()},
-            {"label": "Höhe", "children": heights},
-            {"label": "Bildschirm", "children": mons},
+            {"label": "Always show the bar", "check": True, "state": self.manual, "on": lambda e: self.toggle()},
+            {"label": "Height", "children": heights},
+            {"label": "Screen", "children": mons},
             {"separator": True},
-            {"label": "Beenden", "on": lambda e: self.quit()},
+            {"label": "Quit", "on": lambda e: self.quit()},
         ]
 
     # --- self test

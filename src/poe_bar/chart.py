@@ -94,7 +94,7 @@ class Chart(Gtk.DrawingArea):
             cr.set_font_size(13)
             cr.move_to(14, h / 2)
             loading = self.series and self.series.get("history") is None
-            cr.show_text("Lade Verlauf …" if loading else "Noch kein Verlauf" if self.series else "Lade Kurse …")
+            cr.show_text("Loading history…" if loading else "No history yet" if self.series else "Loading rates…")
             return
         left, right, top, bottom = 56, 12, 24, 19
         pw, ph = w - left - right, h - top - bottom
@@ -183,7 +183,7 @@ class Chart(Gtk.DrawingArea):
         cr.set_font_size(12)
         change = (vals[-1] / vals[0] - 1) * 100 if vals[0] else 0
         unit = self.series.get("hist_unit") or self.series.get("unit", "")
-        title = f"{self.series['label']} in {unit}  ·  {len(pts)} Tage  ·  {change:+.1f} %"
+        title = f"{self.series['label']} in {unit}  ·  {len(pts)} days  ·  {change:+.1f} %"
         tx = left
         icon = self.series.get("icon")
         pb = grey_icon(icon, 16, True, self.glow) if icon else None

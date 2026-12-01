@@ -6,10 +6,10 @@ runs: KDE Plasma, Xfce, Cinnamon, Waybar, Ubuntu's GNOME; plain GNOME needs
 the "AppIndicator support" extension.
 
 Menu entries are dicts:
-    {"label": "Höhe", "children": [...]}                      submenu
+    {"label": "Height", "children": [...]}                      submenu
     {"label": "160 px", "radio": True, "state": True, "on": f} radio item
     {"label": "Autostart", "check": True, "state": False, "on": f}
-    {"label": "Beenden", "on": f}                              plain item
+    {"label": "Quit", "on": f}                                 plain item
     {"separator": True}
 "on" is called with the entry dict when the entry is clicked.
 """

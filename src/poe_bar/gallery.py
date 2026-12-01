@@ -19,26 +19,26 @@ STATUES = {
         "every": 16.0, "dur": 1.0, "offset": 0.0,  # a short glint every 16 s
         "glint": (179, 141),  # the earring (source-image pixels)
         "tip": "<b>Vénus</b> · Charles Georges Ferville-Suan (1847–1925), 1889\n"
-               "Venus lehnt an einem Wagen mit Rad und Rankenwerk,\n"
-               "unter ihren Füßen wogen Wolken oder Wellen.\n"
-               "Ferville-Suan lernte bei François Jouffroy an der École des Beaux-Arts\n"
-               "und stellte von 1872 bis 1909 im Pariser Salon aus.\n"
-               "Verbleib der Statue: unbekannt.\n"
-               "<small>Foto: ketrin1407 (Flickr), CC BY 2.0</small>",
+               "Venus leans on a chariot with a wheel and scrollwork,\n"
+               "clouds or waves surge beneath her feet.\n"
+               "Ferville-Suan studied under François Jouffroy at the École des Beaux-Arts\n"
+               "and exhibited at the Paris Salon from 1872 to 1909.\n"
+               "Whereabouts of the statue: unknown.\n"
+               "<small>Photo: ketrin1407 (Flickr), CC BY 2.0</small>",
     },
     "diane.png": {
         "title": "Diane", "year": "1895", "mirror": True, "crop_bottom": 34,
         "every": 19.0, "dur": 1.6, "offset": 7.0,
         "bow": ((10, 39), (176, 10), (342, 50)),  # quadratic curve along the bow
         "tip": "<b>Diane</b> · Henri-Édouard Lombard (1855–1929)\n"
-               "Marmorfassung im Pariser Salon 1895 (Nr. 3284), Verbleib unbekannt.\n"
-               "Das Gipsmodell entstand 1886 in der Villa Medici in Rom,\n"
-               "als Pflichtarbeit des Rompreisträgers (Envoi de Rome).\n"
-               "Gezeigt im Salon 1887 und auf den Weltausstellungen Paris 1889 und Chicago 1893.\n"
-               "1937 sollte ihr Sockel gekürzt werden, damit sie unter einer Wandleuchte stehen kann.\n"
-               "1938 kam der Gips nach Chantilly und verbrannte vermutlich am 8. Februar 1941\n"
-               "beim Brand im Dachboden der Reithalle der Grandes Écuries.\n"
-               "<small>Foto: ketrin1407 (Flickr), CC BY 2.0 · Daten: Académie des beaux-arts</small>",
+               "Marble version at the Paris Salon of 1895 (no. 3284), whereabouts unknown.\n"
+               "The plaster model was made in 1886 at the Villa Medici in Rome,\n"
+               "as the required work of a Prix de Rome laureate (envoi de Rome).\n"
+               "Shown at the Salon of 1887 and at the world's fairs in Paris 1889 and Chicago 1893.\n"
+               "In 1937 its base was to be shortened so that it would fit under a wall lamp.\n"
+               "In 1938 the plaster went to Chantilly and probably burned on 8 February 1941\n"
+               "in the fire in the attic of the riding hall of the Grandes Écuries.\n"
+               "<small>Photo: ketrin1407 (Flickr), CC BY 2.0 · Data: Académie des beaux-arts</small>",
     },
 }
 

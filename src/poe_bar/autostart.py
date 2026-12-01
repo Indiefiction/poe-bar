@@ -47,7 +47,7 @@ def enable():
     """Returns an error text, or None."""
     path = appimage_path()
     if not path:
-        return "Autostart geht nur aus dem AppImage heraus"
+        return "autostart works only from the AppImage"
     try:
         _write(path)
     except OSError as e:

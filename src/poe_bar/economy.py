@@ -183,7 +183,7 @@ class Economy:
                              hist_fetched=prev["hist_fetched"])
             series.append(entry)
         if not series:
-            raise RuntimeError("keine Kursdaten")
+            raise RuntimeError("no rate data")
         try:
             texts = self.descriptions(game, [e["label"] for e in series])
             for e in series:
@@ -204,7 +204,7 @@ class Economy:
         if not pair and pair_id != "chaos" and "chaos" in pairs:
             pair, unit = pairs["chaos"], "C"
         if not pair:
-            raise RuntimeError("kein Verlauf")
+            raise RuntimeError("no history")
         hist = sorted([h["timestamp"][:10], float(h["rate"])]
                       for h in pair.get("history", []) if h.get("rate") is not None)
         return hist, unit
