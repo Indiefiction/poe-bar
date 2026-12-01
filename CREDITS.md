@@ -15,9 +15,13 @@ Both photos are by **ketrin1407** (Flickr) via Wikimedia Commons, licensed [CC B
 
 The history of *Diane* follows the notice "Henri Lombard, Diane" by the Académie des beaux-arts (France Lechleiter, 2022).
 
+## Zone guide data (`src/poe_bar/data/exile-ui/`)
+
+The route, area list and PoE 1 quest gem rewards of the zone guide come from **[Exile UI](https://github.com/Lailloken/Exile-UI)** by Lailloken (formerly Lailloken UI), MIT license, copyright (c) 2022 Lailloken. The files are unchanged copies from one pinned commit; `SOURCE.md` in that folder lists the commit, the original paths and SHA-256 sums, and `LICENSE.md` there is Exile UI's license. `tools/update-guides.py` fetches a newer version. PoE Bar draws Exile UI's icons as words and arrows; no images are copied.
+
 ## Fonts
 
-The bar uses **Noto Serif** and **Noto Serif Display** (SIL Open Font License) from the system. The project page uses system fonts only.
+The bar uses **Noto Serif** and **Noto Serif Display**, copyright 2022 The Noto Project Authors, [SIL Open Font License 1.1](https://openfontlicense.org). The source edition takes them from the system. The AppImage bundles the regular, medium and bold styles with italics unchanged, together with the license text (`poe_bar/fonts/OFL.txt`). The project page uses system fonts only and loads nothing from other hosts.
 
 ## Data
 
@@ -26,7 +30,21 @@ The bar uses **Noto Serif** and **Noto Serif Display** (SIL Open Font License) f
 
 ## Runtime libraries
 
-GTK 4, PyGObject and pycairo (LGPL / MPL) come from your distribution. A future AppImage will bundle them unmodified and include their license texts.
+Source edition: GTK 4, PyGObject, pycairo and python-xlib come from your distribution.
+
+The AppImage bundles unmodified Arch Linux packages, among them:
+
+| Component | License |
+|---|---|
+| Python | PSF License |
+| GTK 4, GLib, Pango, cairo, HarfBuzz, gdk-pixbuf and their dependencies | LGPL 2.1+ (cairo: LGPL 2.1 / MPL 1.1, HarfBuzz: MIT) |
+| PyGObject, pycairo, python-xlib | LGPL 2.1+ (pycairo: LGPL 2.1 / MPL 1.1) |
+| gtk4-layer-shell | MIT |
+| OpenSSL | Apache 2.0 |
+| GNU C Library | LGPL 2.1+ |
+| AppImage runtime and loader: [uruntime](https://github.com/VHSgunzo/uruntime), [sharun](https://github.com/pkgforge-dev/Anylinux-sharun), cross-libc-dlopen, built with [quick-sharun](https://github.com/pkgforge-dev/Anylinux-AppImages) | MIT |
+
+Every package's license text is inside the AppImage under `share/licenses/`, and `share/doc/poe-bar/packages.txt` lists the exact package versions. The libraries are shared objects in the AppImage and can be replaced. The sources of these versions are available from Arch Linux (`gitlab.archlinux.org/archlinux/packaging/packages/<name>`, tag = version) and from the upstream projects; on request we provide them as well.
 
 ## Trademarks
 

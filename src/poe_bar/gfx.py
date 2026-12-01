@@ -69,6 +69,44 @@ def sparkle(cr, x, y, size, col, alpha):
     cr.fill()
 
 
+def draw_app_icon(cr, s):
+    """App and tray icon: a dark marble plaque in a silver frame with the bar
+    along its lower edge and an amber gem in it."""
+    import cairo
+    r, m = s * 0.16, max(1.0, s * 0.06)
+
+    def plaque(inset, radius):
+        x0, y0, x1, y1 = inset, inset, s - inset, s - inset
+        cr.new_sub_path()
+        cr.arc(x1 - radius, y0 + radius, radius, -TAU / 4, 0)
+        cr.arc(x1 - radius, y1 - radius, radius, 0, TAU / 4)
+        cr.arc(x0 + radius, y1 - radius, radius, TAU / 4, TAU / 2)
+        cr.arc(x0 + radius, y0 + radius, radius, TAU / 2, TAU * 3 / 4)
+        cr.close_path()
+
+    plaque(0, r)
+    cr.set_source(metal(0, s))
+    cr.fill()
+    plaque(m, max(0.5, r - m))
+    g = cairo.LinearGradient(0, 0, 0, s)
+    g.add_color_stop_rgb(0, 0.20, 0.21, 0.24)
+    g.add_color_stop_rgb(1, 0.06, 0.06, 0.08)
+    cr.set_source(g)
+    cr.fill()
+    # the bar: a silver moulding along the bottom
+    y = s * 0.64
+    cr.rectangle(m * 1.6, y, s - m * 3.2, s * 0.17)
+    cr.set_source(metal(y, y + s * 0.17))
+    cr.fill()
+    # amber gem in the middle of the bar
+    diamond(cr, s / 2, y + s * 0.085, s * 0.11)
+    cr.set_source_rgb(1.0, 0.70, 0.40)
+    cr.fill_preserve()
+    cr.set_source_rgba(0.35, 0.20, 0.08, 0.9)
+    cr.set_line_width(max(0.6, s * 0.02))
+    cr.stroke()
+
+
 def metal(y0, y1, alpha=1.0):
     """Vertical silver gradient for mouldings (light from above)."""
     import cairo

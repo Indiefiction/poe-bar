@@ -6,11 +6,13 @@ to place the game, the bar and the overlay browser. Every backend documents
 exactly what it sends to the compositor.
 
 Backends so far:
-  kwin  KDE Plasma 6 (Wayland and X11): runtime-loaded KWin script
+  kwin  KDE Plasma 6 (Wayland and X11): runtime-loaded KWin script (PC edition)
+  dock  any desktop: the bar docks itself at the bottom of a screen (AppImage edition)
   none  anything else: no automatic placement, the bar is an ordinary window
 """
 import os
 
+from .dock import DockLayout
 from .kwin import KWinLayout
 
 
@@ -38,9 +40,11 @@ class NullLayout:
 
 
 def make_layout(settings, choice="auto"):
-    """Pick a backend. choice: "auto", "kwin" or "none" (config key "layout")."""
+    """Pick a backend. choice: "auto", "kwin", "dock" or "none" (config key "layout")."""
     if choice == "none":
         return NullLayout(settings)
+    if choice == "dock":
+        return DockLayout(settings)
     if choice == "kwin" or (choice == "auto" and KWinLayout.available()):
         return KWinLayout(settings)
     if choice == "auto" and os.environ.get("XDG_CURRENT_DESKTOP"):

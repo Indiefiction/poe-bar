@@ -1,6 +1,8 @@
 """Currency rates and price history from poe.ninja (HTTPS GET only)."""
+import html
 import json
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -8,12 +10,21 @@ import urllib.request
 from .config import CACHE_PATH, UA, load_json, save_json
 from .detect import GAMES
 
-# Currencies in the price grid: the Divine base rate plus the most valuable
-# currencies that actually trade (picked live from poe.ninja). Override per game
-# in config.json with e.g. "currencies_poe2": ["mirror-of-kalandra", "hinekoras-lock"].
+# Currencies in the price grid: the Divine base rate, then every currency poe.ninja
+# lists, most valuable first. Limit it per game in config.json with e.g.
+# "currencies_poe2": ["mirror-of-kalandra", "hinekoras-lock"].
 BASE_SERIES = {"poe1": ("divine-orb", "chaos", "C"), "poe2": ("divine-orb", "exalted", "Ex")}
-HIGH_VALUE_COUNT = 11      # up to 12 cards on wide screens; the overview request includes them all
-VOLUME_MIN = {"poe1": 100000, "poe2": 300}   # in the primary currency (chaos / divine)
+# currencies worth less than one Divine are priced in this smaller unit instead
+SMALL_UNIT = {"poe1": ("chaos", "C"), "poe2": ("exalted", "Ex")}
+DESC_PATH = os.path.expanduser("~/.cache/poe-bar/descriptions.json")
+DESC_TTL = 7 * 24 * 3600   # item texts hardly ever change
+WIKI = {"poe1": "https://www.poewiki.net/w/api.php", "poe2": "https://www.poe2wiki.net/w/api.php"}
+
+
+def wiki_url(game, name):
+    """Wiki article of an item, e.g. https://www.poe2wiki.net/wiki/Hinekora's_Lock"""
+    base = WIKI[game].replace("/w/api.php", "/wiki/")
+    return base + urllib.parse.quote(name.replace(" ", "_"), safe="'")
 ICON_HOST = "https://web.poecdn.com"
 ICON_DIR = os.path.expanduser("~/.cache/poe-bar/icons")
 
@@ -33,7 +44,20 @@ def fmt(v):
         return f"{v:.0f}"
     if v >= 10:
         return f"{v:.1f}"
-    return f"{v:.2f}"
+    if v >= 0.1:
+        return f"{v:.2f}"
+    return f"{v:.2g}"  # 0.012, 0.0031: cheap currencies stay readable
+
+
+def clean_wiki(text):
+    """Wiki markup -> plain text: <br>, [[link|label]], &nbsp; and HTML tags."""
+    if not text:
+        return ""
+    t = html.unescape(html.unescape(text))  # the wiki escapes some fields twice
+    t = re.sub(r"<br\s*/?>", "\n", t)
+    t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)
+    t = re.sub(r"<[^>]+>", "", t)
+    return html.unescape(t).strip()
 
 
 LEAGUE_TTL = 6 * 3600      # the league list changes a few times a year
@@ -125,18 +149,22 @@ class Economy:
             return pa / pb, ch
 
         b_det, b_pair, b_unit = BASE_SERIES[game]
+        small, small_unit = SMALL_UNIT[game]
+
+        def unit_for(lid):
+            v, _ = rel(lid, "divine")
+            return ("divine", "Div") if v is None or v >= 1 else (small, small_unit)
+
         picks = [(b_det, "divine", b_pair, b_unit)]
         custom = self.config.get(f"currencies_{game}")
         if custom:
-            picks += [(c, items[c]["id"], "divine", "Div") for c in custom if c in items]
+            picks += [(c, items[c]["id"], *unit_for(items[c]["id"])) for c in custom if c in items]
         else:
-            for l in sorted(lines.values(), key=lambda l: -(l.get("primaryValue") or 0)):
+            for l in sorted(lines.values(), key=lambda l: -(price(l["id"]) or 0)):
                 it = by_line.get(l["id"])
-                if not it or it["detailsId"] == b_det or (l.get("volumePrimaryValue") or 0) < VOLUME_MIN[game]:
+                if not it or it["detailsId"] == b_det or l["id"] == small:
                     continue
-                picks.append((it["detailsId"], l["id"], "divine", "Div"))
-                if len(picks) > HIGH_VALUE_COUNT:
-                    break
+                picks.append((it["detailsId"], l["id"], *unit_for(l["id"])))
 
         old = {x.get("id"): x for x in (self.data.get(game) or {}).get("series", [])}
         series = []
@@ -146,6 +174,7 @@ class Economy:
                 continue
             it = items.get(det_id, {})
             entry = {"id": det_id, "pair": pair, "label": it.get("name", det_id), "unit": unit,
+                     "category": it.get("category", ""),
                      "current": float(current), "change7": ch, "history": None,
                      "icon": self.icon_file(game, det_id, it.get("image"))}
             prev = old.get(det_id)
@@ -155,6 +184,12 @@ class Economy:
             series.append(entry)
         if not series:
             raise RuntimeError("keine Kursdaten")
+        try:
+            texts = self.descriptions(game, [e["label"] for e in series])
+            for e in series:
+                e["desc"], e["help"] = texts.get(e["label"], ["", ""])
+        except Exception:
+            pass  # prices still work without the wiki
         self.data[game] = {"league": league, "series": series, "fetched": time.time()}
         save_json(CACHE_PATH, self.data)
         return self.data[game]
@@ -173,6 +208,33 @@ class Economy:
         hist = sorted([h["timestamp"][:10], float(h["rate"])]
                       for h in pair.get("history", []) if h.get("rate") is not None)
         return hist, unit
+
+    def descriptions(self, game, names):
+        """Official item texts from the PoE wiki: {name: (description, help text)}.
+        One batched request per game, cached for a week; missing names are retried with it."""
+        cache = load_json(DESC_PATH, {})
+        entry = cache.get(game) or {}
+        known = entry.get("items", {})
+        if time.time() - entry.get("fetched", 0) < DESC_TTL and all(n in known for n in names):
+            return known
+        items = {}
+        todo = list(names)
+        while todo:  # the wiki accepts long OR lists; keep URLs modest
+            chunk, todo = todo[:40], todo[40:]
+            where = "items.name IN (" + ",".join('"' + n.replace('"', '') + '"' for n in chunk) + ")"
+            q = urllib.parse.urlencode({"action": "cargoquery", "tables": "items",
+                                        "fields": "items.name,items.description,items.help_text",
+                                        "where": where, "limit": 500, "format": "json"})
+            for row in self.get(f"{WIKI[game]}?{q}").get("cargoquery", []):
+                t = row.get("title", {})
+                n, d = html.unescape(t.get("name") or ""), clean_wiki(t.get("description"))
+                if n and (d or n not in items):
+                    items.setdefault(n, [d, clean_wiki(t.get("help text"))])
+        for n in names:
+            items.setdefault(n, ["", ""])
+        cache[game] = {"items": items, "fetched": time.time()}
+        save_json(DESC_PATH, cache)
+        return items
 
     def save(self):
         save_json(CACHE_PATH, self.data)

@@ -548,7 +548,7 @@ class Frieze(Gtk.DrawingArea):
     def ornament_xs(self):
         xs = []
         for p in self.pilasters:
-            if not p.get_visible():
+            if not p.get_mapped():  # hidden, or on the layer that is not shown
                 continue
             try:
                 res = p.compute_point(self, Graphene.Point().init(p.get_width() / 2, 0))

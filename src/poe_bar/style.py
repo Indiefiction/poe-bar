@@ -6,18 +6,18 @@ CSS = """
 .link { border-radius: 3px; font-family: "Noto Serif Display", "Noto Serif", serif; font-variant-caps: small-caps;
         font-size: 17px; font-weight: 600; letter-spacing: 1px; padding: 2px 8px; min-height: 0; }
 .rate { border-radius: 3px; padding: 1px 8px; min-height: 0; }
-.rate-title { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 11px;
-              font-variant-caps: small-caps; letter-spacing: 0.6px; }
-.rate-value { font-size: 14px; font-weight: 700; }
-.up { color: #5fbf5f; font-size: 11px; font-weight: 700; }
-.down { color: #d65a4a; font-size: 11px; font-weight: 700; }
-.flat { font-size: 11px; }
+.rate-title { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 14px;
+              font-variant-caps: small-caps; letter-spacing: 0.6px; line-height: 0.85; }
+.rate-value { font-size: 17px; font-weight: 700; line-height: 0.85; }
+.up { color: #5fbf5f; font-size: 14px; font-weight: 700; }
+.down { color: #d65a4a; font-size: 14px; font-weight: 700; }
+.flat { font-size: 14px; }
 .range { border-radius: 2px; font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 12px;
          font-variant-caps: small-caps; letter-spacing: 0.5px; padding: 0 8px; min-height: 0; min-width: 0; }
-.status { font-size: 11px; font-style: italic; }
-.regex { border-radius: 3px; font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 15px;
-         font-weight: 600; letter-spacing: 0.5px; padding: 2px 8px; min-height: 0; }
-.regex-empty { font-size: 12px; font-style: italic; }
+.status { font-size: 14px; font-style: italic; }
+.regex { border-radius: 3px; font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 16px;
+         font-weight: 600; letter-spacing: 0.5px; padding: 1px 6px; min-height: 0; min-width: 0; }
+.regex-empty { font-size: 15px; font-style: italic; }
 .warn { color: #e0a06a; }
 
 /* button labels must not take the system theme colour, nor its underline for ".link" */
@@ -116,10 +116,65 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 .regex.copied label { color: #ffffff; }
 .regex-empty { color: #6c7178; }
 
+/* run panel (area, run timer, deaths): a marble tablet like the price cards */
+.runcard { border-radius: 3px; padding: 3px 9px 4px 9px; background-color: #1b1c20;
+    background-image: linear-gradient(to bottom, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0.30) 40%,
+                                      rgba(0,0,0,0.62) 100%), url("@PLAQUE@");
+    background-size: auto, 480px 120px; background-position: 0 0, -330px -52px;
+    border: 1px solid #3b3e44; border-top-color: #686d75;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 1px 3px rgba(0,0,0,0.65); }
+.theme-poe1 .runcard { box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), inset 0 -2px 0 rgba(255,179,102,0.45),
+                       0 1px 3px rgba(0,0,0,0.65); }
+.theme-poe2 .runcard { box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), inset 0 -2px 0 rgba(179,219,245,0.50),
+                       0 1px 3px rgba(0,0,0,0.65); }
+.run-zone { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 17px; font-variant-caps: small-caps;
+            letter-spacing: 0.6px; color: #c9ced5; }
+.run-level { font-size: 14px; color: #8e939a; }
+.runcard .run-zone, .runcard .run-level, .runcard .g-head, .runcard .status { line-height: 0.85; }
+.run-level.xp-ok { color: #5fbf5f; }
+.run-level.xp-off { color: #e0a06a; }
+.run-time { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 27px; font-weight: 600;
+            font-feature-settings: "tnum", "lnum"; color: #e8ebef; text-shadow: 0 1px 1px rgba(0,0,0,0.9); }
+.run-time.paused { color: #70757c; }
+.run-deaths { font-size: 16px; font-weight: 700; color: #6c7178; }
+.run-deaths.dead { color: #d65a4a; }
+
+/* guide layer: columns of engraved text on the marble, headers in small caps */
+.gcol { padding: 0 2px; }
+.g-head { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 15px; font-variant-caps: small-caps;
+          letter-spacing: 0.8px; color: #8e939a; }
+.theme-poe1 .g-head { color: #c79a6e; }
+.theme-poe2 .g-head { color: #93b9d2; }
+.g-step, .g-optional, .g-info, .g-fact { font-size: 17px; color: #d4d8de; }
+.g-optional { color: #a9aeb5; }
+.g-info { color: #c9a9a2; font-style: italic; }
+.g-hint { font-size: 15px; font-style: italic; color: #8e939a; }
+.g-dim .g-step, .g-dim .g-optional, .g-dim .g-info { color: #8e939a; }
+.g-dim .g-hint { color: #70757c; }
+
 /* compact layout for narrower screens (below 2300 px) */
 .compact .link { font-size: 15px; letter-spacing: 0.5px; padding: 2px 5px; }
-.compact .regex { font-size: 13px; }
+.compact .regex { font-size: 15px; }
 .compact .range { padding: 0 5px; }
+.compact .run-zone { font-size: 15px; }
+.compact .run-time { font-size: 22px; }
+.compact .runcard { padding: 2px 6px 3px 6px; }
+
+/* bars lower than 160 px keep the smaller type, so three rows of rates still fit */
+.short .rate-title, .short .up, .short .down, .short .flat, .short .status, .short .run-level { font-size: 11px; }
+.short .rate-value, .short .run-zone, .short .run-deaths { font-size: 14px; }
+.short .g-head, .short .g-hint, .short .regex-empty { font-size: 12px; }
+.short .g-step, .short .g-optional, .short .g-info, .short .g-fact, .short .regex { font-size: 13px; }
+.short.compact .run-zone, .short.compact .regex { font-size: 12px; }
+
+/* font size "large" (settings / tray menu): needs a bar of at least 170 px (measured: 167) */
+.large .rate-title, .large .up, .large .down, .large .flat, .large .status, .large .run-level,
+.large .g-hint { font-size: 15px; }
+.large .regex-empty, .large .g-head { font-size: 16px; }
+.large .regex, .large .run-deaths { font-size: 17px; }
+.large .rate-value, .large .run-zone, .large .g-step, .large .g-optional, .large .g-info,
+.large .g-fact { font-size: 19px; }
+.large.compact .run-zone, .large.compact .regex { font-size: 16px; }
 
 /* settings window */
 window.settings, window.settings.background { background-color: #121317; }
@@ -130,5 +185,5 @@ window.settings, window.settings.background { background-color: #121317; }
 
 /* tooltips (statue labels, links) */
 tooltip.background { background-color: rgba(13,14,17,0.97); border: 1px solid #8d939b; border-radius: 3px; }
-tooltip label { color: #e1e4e8; font-family: "Noto Serif", serif; font-size: 13px; }
+tooltip label { color: #e1e4e8; font-family: "Noto Serif", serif; font-size: 15px; }
 """

@@ -1,4 +1,4 @@
-"""The bar itself: window, links, regex clipboard, rates, game detection, overlay browser."""
+"""The bar itself: window, links, run panel, regex clipboard, rates, game detection, overlay browser."""
 import os
 import subprocess
 import threading
@@ -14,11 +14,12 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
+from . import autostart, edition, fonts, gamelog, guide, screens
 from .chart import PALETTES, Chart
 from .config import (APP_ID, BROWSER_CLASS, BROWSER_PROFILE, CONFIG_PATH, EXIT_POLL_MS,
                      GAME_POLL_SECONDS, REFRESH_SECONDS, load_json, save_json)
 from .detect import GAMES, detect_game, pid_alive
-from .economy import Economy, fmt
+from .economy import Economy, fmt, wiki_url
 from .gallery import Frieze, Niche, Pilaster
 from .gfx import ANIM, DECO, anim_time, grey_icon, marble_texture
 from .layout import make_layout
@@ -26,6 +27,20 @@ from .settings import HEIGHT_MAX, HEIGHT_MIN, SettingsWindow
 from .style import CSS
 
 __version__ = "0.2.0"
+
+# price-check overlay per game: (display name, default command)
+TRADE_TOOLS = {
+    "poe1": ("Awakened PoE Trade", ["awakened-poe-trade"]),
+    "poe2": ("Exiled Exchange 2", ["exiled-exchange-2"]),
+}
+# Both tools lay a transparent, click-through window over the game. That only works
+# under XWayland: started natively on Wayland, the overlay is an ordinary window that
+# covers the game and swallows every click. The exiled-exchange-2 launcher already
+# passes --ozone-platform=x11; the awakened-poe-trade launcher reads this variable.
+TRADE_TOOL_ENV = {"AWAKENED_POE_TRADE_OZONE_PLATFORM": "x11"}
+# First in the trade tools' PATH: its xdg-open hands web links (e.g. the "Trade" button
+# of a price check) to the bar, which opens them in the overlay browser over the game.
+SHIM_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shims")
 
 LINKS = {
     "poe1": [
@@ -54,21 +69,45 @@ LINKS = {
 
 # The bar adapts to the width of the main display (logical pixels, so 4K at 200 %
 # counts as 1920). Wider screens get more price cards, narrower ones a compact
-# layout; the smallest drop the regex panel and then the statues.
+# layout; the smaller ones drop the statues, the smallest also the regex panel.
+# Each tier starts where its minimum width fits (statues 2 x 130, chart 224,
+# pilasters 12, spacing 7 px; see the comment at the end of each line).
 TIERS = (
     # min width, name, sizes in px
-    (3200, "wide", {"toggle": 90, "links": 900, "regex": 420, "rates": 790, "rate_cols": 4,
-                    "regex_on": True, "niches": True, "compact": False}),
-    (2300, "full", {"toggle": 90, "links": 690, "regex": 300, "rates": 590, "rate_cols": 3,
-                    "regex_on": True, "niches": True, "compact": False}),
-    (1800, "compact", {"toggle": 70, "links": 520, "regex": 200, "rates": 390, "rate_cols": 2,
-                       "regex_on": True, "niches": True, "compact": True}),
-    (1500, "mini", {"toggle": 70, "links": 480, "regex": 0, "rates": 390, "rate_cols": 2,
-                    "regex_on": False, "niches": True, "compact": True}),
-    (0, "tiny", {"toggle": 70, "links": 480, "regex": 0, "rates": 390, "rate_cols": 2,
-                 "regex_on": False, "niches": False, "compact": True}),
+    (3200, "wide", {"toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 790, "rate_cols": 4,
+                    "regex_on": True, "niches": True, "compact": False,
+                    "g_zone": 300, "g_next": 560, "g_info": 480, "g_speed": 300}),       # needs ~3050
+    (2480, "full", {"toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 590, "rate_cols": 3,
+                    "regex_on": True, "niches": True, "compact": False,
+                    "g_zone": 250, "g_next": 400, "g_info": 370, "g_speed": 240}),       # needs ~2480
+    (1880, "compact", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 390, "rate_cols": 2,
+                       "regex_on": True, "niches": True, "compact": True,
+                       "g_zone": 200, "g_next": 0, "g_info": 330, "g_speed": 210}),      # needs ~1850
+    (1600, "mini", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 390, "rate_cols": 2,
+                    "regex_on": True, "niches": False, "compact": True,
+                    "g_zone": 200, "g_next": 0, "g_info": 300, "g_speed": 200}),         # needs ~1590
+    (0, "tiny", {"toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 200, "rate_cols": 1,
+                 "regex_on": False, "niches": False, "compact": True,
+                 "g_zone": 180, "g_next": 0, "g_info": 0, "g_speed": 180}),             # needs ~1170
 )
+LAB_LAYOUT = "https://www.poelab.com/"                            # PoE 1 daily Labyrinth layouts
 RATE_ROWS = 3
+FULL_TYPE_HEIGHT = 160  # lower bars use the smaller type (class "short"), so three rate rows still fit
+
+
+def rate_tooltip(s):
+    """Hover text of a price card: what the currency does, then price and usage."""
+    esc = GLib.markup_escape_text
+    unit = s.get("unit", "")
+    lines = [f"<b>{esc(s['label'])}</b>  ·  {esc(fmt(s['current']))} {esc(unit)}"]
+    if s.get("category") and s["category"] != "Currency":
+        lines[0] += f"  <small>({esc(s['category'])})</small>"
+    if s.get("desc"):
+        lines.append(esc(s["desc"]))
+    if s.get("help"):
+        lines.append(f"<small>{esc(s['help'])}</small>")
+    lines.append("<small>Klick: Chart · Rechtsklick: Wiki</small>")
+    return "\n".join(lines)
 
 
 def tier_for(width):
@@ -80,18 +119,30 @@ def tier_for(width):
 
 class PoeBar(Gtk.Application):
     def __init__(self, config_path=CONFIG_PATH, demo=None, quit_after=0, layout=None, size=None):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.appimage = edition.is_appimage()
+        # own id per edition: the AppImage and a source checkout can run side by side
+        super().__init__(application_id=APP_ID + (".appimage" if self.appimage else ""),
+                         flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.config_path = config_path
         self.config = load_json(config_path, {})
         self.demo = demo              # "poe1" / "poe2": pretend that game runs (for testing and screenshots)
         self.quit_after = quit_after  # seconds, 0 = run until closed
         self.size_override = size     # (width, height) to simulate another monitor (tests, screenshots)
         self.tier, self.rate_cols = None, 3
-        self.layout = make_layout({"monitor": self.config.get("monitor", "primary"), "bar_height": 160},
-                                  layout or self.config.get("layout", "auto"))
-        self.connect("shutdown", lambda *_: self.layout.stop())
+        self.rate_card_w = 190
+        if self.appimage:  # docks itself on the game's screen; "monitor" belongs to the PC edition
+            self.layout = make_layout({"monitor": self.config.get("dock_monitor", "game"), "bar_height": 160},
+                                      layout or "dock")
+        else:
+            self.layout = make_layout({"monitor": self.config.get("monitor", "primary"), "bar_height": 160},
+                                      layout or self.config.get("layout", "auto"))
+        self.connect("shutdown", lambda *_: (self.stop_gamelog(), self.layout.stop()))
         act = Gio.SimpleAction.new("settings", None)
         act.connect("activate", lambda *_: self.open_settings() if self.win else setattr(self, "settings_at_start", True))
+        self.add_action(act)
+        # web links from the trade tools (shims/xdg-open): opened like the bar's own link buttons
+        act = Gio.SimpleAction.new("open-url", GLib.VariantType.new("s"))
+        act.connect("activate", lambda _a, v: self.open_external(v.get_string()))
         self.add_action(act)
         self.settings_at_start = False
         self.detected = None
@@ -103,13 +154,25 @@ class PoeBar(Gtk.Application):
         self.loading = set()
         self.win = None
         self.anim_src = None
+        self.runlog = None     # gamelog.LogState of the running game (None: no log found / switched off)
+        self.follower = None   # gamelog.Follower reading its Client.txt
+        self.run_src = None    # 1 s clock of the run timer, only while a game runs
+        self.run_game = None   # game whose log is followed
+        self.gsession = None   # guide.GuideSession: zone guide + speedrun of the running game
+        self.force_show = False  # AppImage: bar shown from the tray although no game runs
+        self.tray = None         # AppImage: tray icon (tray.Tray)
+        self.screen_src = None   # AppImage: 3 s check of the game's screen while it runs
 
     # --- lifecycle
     def do_activate(self):
         if self.win:
-            self.win.present()
+            if self.appimage:
+                self.open_settings()  # AppImage opened again: show the settings
+            else:
+                self.win.present()
             return
         self.hold()
+        fonts.register()  # the AppImage brings Noto Serif along; a checkout uses the system's
         ANIM["on"] = bool(self.config.get("animations", True))
         self.animated = []
         ANIM["fps"] = max(5, min(60, int(self.config.get("animation_fps", 15))))
@@ -125,6 +188,7 @@ class PoeBar(Gtk.Application):
         prov.load_from_string(css)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.layout.resolve()  # the display is open now: screens are known
         mw, mh = self.monitor_size()
         self.layout.settings["bar_height"] = self.bar_height(mh)
         self.layout.start()
@@ -132,9 +196,18 @@ class PoeBar(Gtk.Application):
         self.win.add_css_class("poebar")
         self.win.set_decorated(False)
         self.win.set_default_size(mw, self.layout.settings["bar_height"])
+        if hasattr(self.layout, "attach"):
+            self.layout.attach(self.win)  # dock backend: layer-shell / X11 dock, before the window shows
+        self.fit_type()
         self.win.set_resizable(False)
         self.build()
+        if self.appimage:  # no KWin: no overlay browser to toggle, no trade tool button
+            self.tcol.set_visible(False)
+            self.pilasters[0].set_visible(False)
         self.apply_tier(force=True)
+        if self.appimage:
+            autostart.refresh()
+            self.start_tray()
         self.watch_monitors()
         if self.settings_at_start:
             GLib.idle_add(lambda: (self.open_settings(), False)[1])
@@ -149,6 +222,28 @@ class PoeBar(Gtk.Application):
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 2, lambda: (self.quit(), False)[1])   # Ctrl+C
         if self.quit_after:
             GLib.timeout_add_seconds(self.quit_after, lambda: (self.quit(), False)[1])
+        if os.environ.get("POEBAR_SELFTEST"):
+            GLib.timeout_add(int(float(os.environ["POEBAR_SELFTEST"]) * 1000), self.selftest)
+
+    def selftest(self):
+        """POEBAR_SELFTEST=SECONDS: print the state as one JSON line and quit (tests)."""
+        import json
+        mon = self.layout.monitor() if hasattr(self.layout, "monitor") else None
+        g = mon.get_geometry() if mon else None
+        rep = {"edition": edition.EDITION, "layout": self.layout.name,
+               "dock_mode": getattr(self.layout, "mode", ""), "output": self.layout.output,
+               "game_output": getattr(self.layout, "game_output", ""),
+               "monitor_geometry": (g.x, g.y, g.width, g.height) if g else None,
+               "detected": self.detected, "bar_visible": self.win.get_visible(),
+               "bar_size": (self.win.get_width(), self.win.get_height()),
+               "bar_height": self.layout.settings.get("bar_height"), "tier": self.tier,
+               "type": [c for c in ("short", "large", "compact") if self.win.has_css_class(c)],
+               "trade_column": self.tcol.get_visible(),
+               "tray": bool(self.tray and self.tray.registered),
+               "fonts_bundled": os.path.isdir(fonts.FONT_DIR)}
+        print("SELFTEST " + json.dumps(rep, ensure_ascii=False), flush=True)
+        self.quit()
+        return False
 
     def monitor_size(self):
         """Logical size of the main display."""
@@ -200,19 +295,32 @@ class PoeBar(Gtk.Application):
             return
         self.tier, self.rate_cols = name, t["rate_cols"]
         self.tog.set_size_request(t["toggle"], -1)
-        self.links.set_size_request(t["links"], -1)
+        # AppImage: the room of the browser/trade-tool column (plus its pilaster) goes to the links
+        self.links.set_size_request(t["links"] + (t["toggle"] + 12 + 14 if self.appimage else 0), -1)
+        run_on = bool(self.config.get("game_log", True))
+        self.runbox.set_visible(run_on)
+        self.pilasters[2].set_visible(run_on)
+        self.runbox.set_size_request(t["run"], -1)
         self.rbox.set_visible(t["regex_on"])
-        self.pilasters[2].set_visible(t["regex_on"])
+        self.pilasters[3].set_visible(t["regex_on"])
         if t["regex_on"]:
             self.rbox.set_size_request(t["regex"], -1)
-        self.rates_box.set_size_request(t["rates"], -1)
+        # guide layer: zone card and speedrun fixed, "next" and "zone" only where they fit
+        self.gzone.set_size_request(t["g_zone"], -1)
+        self.gspeed.set_size_request(t["g_speed"], -1)
+        for col, pil, w in ((self.g_next, self.gpilasters[2], t["g_next"]), (self.g_info, self.gpilasters[3], t["g_info"])):
+            col.set_visible(w > 0)
+            pil.set_visible(w > 0)
+            if w:
+                col.set_size_request(w, -1)
+        self.rates_scroll.set_size_request(t["rates"], -1)
+        self.rate_card_w = (t["rates"] - 4 * (t["rate_cols"] - 1)) // t["rate_cols"]
         for n in (self.statue_l, self.statue_r):
             n.set_visible(t["niches"])
         if t["compact"]:
             self.win.add_css_class("compact")
         else:
             self.win.remove_css_class("compact")
-        self.regex_add.set_label("+ einfügen" if t["compact"] else "+ aus Zwischenablage")
         self.render_game()
 
     def watch_monitors(self):
@@ -246,8 +354,133 @@ class PoeBar(Gtk.Application):
         if (self.layout.output, self.layout.settings["bar_height"]) != before:
             self.layout.start()  # main display or bar height changed: reload the placement script
         self.win.set_default_size(mw, self.layout.settings["bar_height"])
+        self.fit_type()
         self.apply_tier()
+        self.update_tray()
         return False
+
+    def fit_type(self):
+        """Type size: config "font_size" small / medium / large, or "auto":
+        bars lower than FULL_TYPE_HEIGHT get the smaller type."""
+        size = self.config.get("font_size", "auto")
+        small = size == "small" or (size == "auto" and self.layout.settings["bar_height"] < FULL_TYPE_HEIGHT)
+        for cls, on in (("short", small), ("large", size == "large")):
+            if on:
+                self.win.add_css_class(cls)
+            else:
+                self.win.remove_css_class(cls)
+
+    # --- AppImage edition: the game's screen, the tray icon and its menu
+    def track_game_screen(self):
+        """Dock on the screen the game window is on; runs every 3 s while the game runs."""
+        if self.detected is None or self.layout.name != "dock":
+            self.screen_src = None
+            return False
+        name, _how = screens.game_output(self.watch_pids)
+        if name and name != self.layout.game_output:
+            self.layout.game_output = name
+            self.relayout()
+        return True
+
+    def start_tray(self):
+        from .tray import Tray, icon_pixmaps
+        from .gfx import draw_app_icon
+        try:
+            self.tray = Tray("poe-bar", "PoE Bar", icon_pixmaps(draw_app_icon), self.tray_menu(),
+                             on_activate=self.toggle_show, tooltip=self.tray_status())
+        except GLib.Error as e:
+            print(f"poe-bar: no tray icon: {e.message}")
+            self.tray = None
+
+        def check():  # no tray on this desktop: the settings window is the way in (and out)
+            if self.tray is None or not self.tray.registered:
+                self.open_settings()
+            return False
+
+        GLib.timeout_add_seconds(4, check)
+
+    def tray_status(self):
+        if self.detected:
+            return f"{GAMES[self.detected]['name']} läuft"
+        return "wartet auf Path of Exile"
+
+    def update_tray(self):
+        if self.tray:
+            self.tray.set_tooltip(self.tray_status())
+            self.tray.set_menu(self.tray_menu())
+
+    def tray_menu(self):
+        h = self.config.get("bar_height", "auto")
+        heights = [{"label": f"Automatisch ({self.bar_height(self.monitor_size()[1]) if h == 'auto' else '…'} px)"
+                    if h == "auto" else "Automatisch", "radio": True, "state": h == "auto",
+                    "on": lambda e: self.set_bar_height("auto")}]
+        for v in (120, 140, 160, 180, 200, 240):
+            heights.append({"label": f"{v} px", "radio": True, "state": h == v,
+                            "on": lambda e, v=v: self.set_bar_height(v)})
+        if h != "auto" and h not in (120, 140, 160, 180, 200, 240):
+            heights.append({"label": f"{h} px (Einstellungen)", "radio": True, "state": True})
+        want = self.layout.settings.get("monitor", "game")
+        game_screen = getattr(self.layout, "game_output", "") or "–"
+        screens_menu = [
+            {"label": f"Bildschirm von PoE ({game_screen})", "radio": True, "state": want == "game",
+             "on": lambda e: self.set_dock_monitor("game")},
+            {"label": "Hauptbildschirm", "radio": True, "state": want == "primary",
+             "on": lambda e: self.set_dock_monitor("primary")},
+            {"separator": True},
+        ]
+        mons = Gdk.Display.get_default().get_monitors()
+        for i in range(mons.get_n_items()):
+            m = mons.get_item(i)
+            c, g = m.get_connector() or "?", m.get_geometry()
+            screens_menu.append({"label": f"{c}  ({g.width} × {g.height})", "radio": True, "state": want == c,
+                                 "on": lambda e, c=c: self.set_dock_monitor(c)})
+        size = self.config.get("font_size", "auto")
+        sizes = [{"label": label, "radio": True, "state": size == key, "on": lambda e, k=key: self.set_font_size(k)}
+                 for key, label in (("auto", "Automatisch"), ("small", "Klein"), ("medium", "Mittel"),
+                                    ("large", "Groß (ab 170 px Höhe)"))]
+        return [
+            {"label": self.tray_status(), "enabled": False},
+            {"separator": True},
+            {"label": "Leiste zeigen, auch ohne Spiel", "check": True, "state": self.force_show,
+             "on": lambda e: self.toggle_show()},
+            {"label": "Höhe", "children": heights},
+            {"label": "Bildschirm", "children": screens_menu},
+            {"label": "Schriftgröße", "children": sizes},
+            {"label": "Mit der Anmeldung starten", "check": True, "state": autostart.enabled(),
+             "enabled": bool(autostart.appimage_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
+            {"separator": True},
+            {"label": "Einstellungen …", "on": lambda e: self.open_settings()},
+            {"label": "Beenden", "on": lambda e: self.quit()},
+        ]
+
+    def toggle_show(self):
+        self.force_show = not self.force_show
+        self.poll_game()
+        self.update_tray()
+
+    def set_bar_height(self, value):
+        self.config["bar_height"] = value
+        self.save_config()
+        self.relayout()
+
+    def set_dock_monitor(self, value):
+        self.config["dock_monitor"] = value
+        self.layout.settings["monitor"] = value
+        self.save_config()
+        self.relayout()
+
+    def set_font_size(self, value):
+        self.config["font_size"] = value
+        self.save_config()
+        self.fit_type()
+        self.update_tray()
+
+    def set_autostart(self, on):
+        err = autostart.enable() if on else autostart.disable()
+        if err:
+            self.status.set_label(f"Autostart: {err}")
+        self.update_tray()
+        return err
 
     def kick_anim(self):
         """Wake the animation scheduler now (bar shown, statue hovered)."""
@@ -281,7 +514,7 @@ class PoeBar(Gtk.Application):
         return False
 
     def build(self):
-        # [niche Venus] [frieze over: toggle | links | regex | prices | chart] [niche Diana]
+        # [niche Venus] [frieze over: toggle | links | run | regex | prices | chart] [niche Diana]
         outer = Gtk.Box()
         outer.add_css_class("barroot")
         root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
@@ -291,8 +524,9 @@ class PoeBar(Gtk.Application):
         root.set_margin_bottom(9)
         self.statue_l = Niche("venus.png")
         self.statue_r = Niche("diane.png")
-        self.pilasters = [Pilaster() for _ in range(4)]
-        self.frieze = Frieze(self.pilasters)
+        self.pilasters = [Pilaster() for _ in range(5)]   # market layer
+        self.gpilasters = [Pilaster() for _ in range(4)]  # guide layer
+        self.frieze = Frieze(self.pilasters + self.gpilasters)
         center = Gtk.Overlay()
         center.set_hexpand(True)
         center.set_child(root)
@@ -307,40 +541,104 @@ class PoeBar(Gtk.Application):
         tog.add_css_class("v2")
         tog.set_tooltip_text("Browser über dem Spiel ein-/ausblenden (Meta+Shift+B)")
         tog.connect("clicked", self.on_browser_toggle)
-        root.append(tog)
+        tog.set_vexpand(True)
+        self.trade_btn = trade = Gtk.Button(label="Trade-\nTool")
+        trade.add_css_class("link")
+        trade.add_css_class("v3")
+        trade.set_vexpand(True)
+        trade.connect("clicked", self.on_trade_tool)
+        self.tcol = tcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        tcol.append(tog)
+        tcol.append(trade)
+        root.append(tcol)
         root.append(self.pilasters[0])
+
+        # two layers in the same place: "market" (links, run panel, regex, prices) and
+        # "guide" (the zone guide of the campaign); they cross-fade
+        self.layers = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=220)
+        self.layers.set_hexpand(True)
+        market = Gtk.Box(spacing=7)
+        self.layers.add_named(market, "market")
+        self.layers.add_named(self.build_guide(), "guide")
+        root.append(self.layers)
 
         # link grid
         self.links = Gtk.Grid(row_spacing=8, column_spacing=8, row_homogeneous=True, column_homogeneous=True)
-        root.append(self.links)
-        root.append(self.pilasters[1])
+        market.append(self.links)
+        market.append(self.pilasters[1])
 
-        # regex clipboard
+        # run panel: area, run timer, deaths, session, links for the area (from the game's Client.txt)
+        self.runbox = rb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        rb.add_css_class("runcard")
+        rb.set_hexpand(False)
+        top = Gtk.Box(spacing=6)
+        self.run_zone = Gtk.Label(xalign=0)
+        self.run_zone.add_css_class("run-zone")
+        self.run_zone.set_ellipsize(3)
+        self.run_zone.set_hexpand(True)
+        self.run_level = Gtk.Label(xalign=1)
+        self.run_level.add_css_class("run-level")
+        top.append(self.run_zone)
+        top.append(self.run_level)
+        mid = Gtk.Box(spacing=6)
+        mid.set_vexpand(True)
+        self.run_time = Gtk.Label(xalign=0)
+        self.run_time.add_css_class("run-time")
+        self.run_time.set_hexpand(True)
+        self.run_deaths = Gtk.Label(xalign=1)
+        self.run_deaths.add_css_class("run-deaths")
+        mid.append(self.run_time)
+        mid.append(self.run_deaths)
+        self.run_info = Gtk.Label(xalign=0)
+        self.run_info.add_css_class("status")
+        self.run_info.set_ellipsize(3)
+        self.run_actions = Gtk.Box(spacing=4)
+        for w in (top, mid, self.run_info, self.run_actions):
+            rb.append(w)
+        market.append(rb)
+        market.append(self.pilasters[2])
+
+        # regex clipboard (narrow: header with "+", up to nine entries)
         self.rbox = rbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        rbox.set_hexpand(False)
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        hl = Gtk.Label(label="Regex · Klick = kopieren · Rechtsklick = bearbeiten", xalign=0)
+        hl = Gtk.Label(label="Regex", xalign=0)
         hl.add_css_class("status")
         hl.set_hexpand(True)
-        hl.set_ellipsize(3)
-        self.regex_add = add = Gtk.Button(label="+ aus Zwischenablage")
+        hl.set_tooltip_text("Klick auf einen Eintrag kopiert ihn, Rechtsklick bearbeitet oder löscht ihn")
+        self.regex_add = add = Gtk.Button(label="+ einfügen")
         add.add_css_class("range")
         add.set_tooltip_text("Regex auf poe.re / poe2.re kopieren, dann hier klicken")
         add.connect("clicked", self.on_regex_add)
         head.append(hl)
         head.append(add)
-        self.regex_grid = Gtk.Grid(row_spacing=6, column_spacing=6, row_homogeneous=True,
+        self.regex_grid = Gtk.Grid(row_spacing=5, column_spacing=5, row_homogeneous=True,
                                    column_homogeneous=True)
         self.regex_grid.set_vexpand(True)
         rbox.append(head)
         rbox.append(self.regex_grid)
-        root.append(rbox)
-        root.append(self.pilasters[2])
+        market.append(rbox)
+        market.append(self.pilasters[3])
 
         # rates column
+        # all currencies: a grid of RATE_ROWS rows that scrolls sideways (wheel scrolls too)
         self.rates_box = Gtk.Grid(row_spacing=3, column_spacing=4, row_homogeneous=True,
                                   column_homogeneous=True)
-        root.append(self.rates_box)
-        root.append(self.pilasters[3])
+        self.rates_scroll = sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        sc.set_child(self.rates_box)
+        wheel = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL)
+        wheel.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+        def on_wheel(_c, _dx, dy):
+            adj = sc.get_hadjustment()
+            adj.set_value(adj.get_value() + dy * self.rate_card_w)
+            return True
+
+        wheel.connect("scroll", on_wheel)
+        sc.add_controller(wheel)
+        market.append(sc)
+        market.append(self.pilasters[4])
 
         # chart + ranges
         cbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -376,10 +674,289 @@ class PoeBar(Gtk.Application):
         gear.connect("clicked", self.open_settings)
         rrow.append(gear)
         cbox.append(rrow)
-        root.append(cbox)
+        market.append(cbox)
         self.animated = [self.statue_l, self.statue_r, self.frieze]
         for n in (self.statue_l, self.statue_r):
             n.kick = self.kick_anim
+
+    def build_guide(self):
+        """The guide layer: [zone] | [now: route of this zone] | [next] | [zone facts] | [speedrun]."""
+        box = Gtk.Box(spacing=7)
+
+        def column(title_lbl, scroll=True):
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            col.add_css_class("gcol")
+            col.append(title_lbl)
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            if scroll:  # long pages scroll with the wheel, without a scrollbar
+                sw = Gtk.ScrolledWindow()
+                sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.EXTERNAL)
+                sw.set_propagate_natural_width(False)
+                sw.set_vexpand(True)
+                sw.set_child(body)
+                col.append(sw)
+                col.scroller = sw
+            else:
+                body.set_vexpand(True)
+                col.append(body)
+            col.body = body
+            return col
+
+        def head(text=""):
+            lbl = Gtk.Label(label=text, xalign=0)
+            lbl.add_css_class("g-head")
+            lbl.set_ellipsize(3)
+            return lbl
+
+        def small_button(label, tip, cb):
+            b = Gtk.Button(label=label)
+            b.add_css_class("range")
+            b.set_tooltip_text(tip)
+            b.connect("clicked", cb)
+            return b
+
+        # zone card: act and page, zone, levels, zone timer, page buttons
+        z = self.gzone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        z.add_css_class("runcard")
+        self.g_act = head()
+        self.g_zone = Gtk.Label(xalign=0)
+        self.g_zone.add_css_class("run-zone")
+        self.g_zone.set_ellipsize(3)
+        self.g_level = Gtk.Label(xalign=0)
+        self.g_level.add_css_class("run-level")
+        self.g_level.set_ellipsize(3)
+        trow = Gtk.Box(spacing=6)
+        trow.set_vexpand(True)
+        self.g_time = Gtk.Label(xalign=0)
+        self.g_time.add_css_class("run-time")
+        self.g_time.set_hexpand(True)
+        self.g_deaths = Gtk.Label(xalign=1)
+        self.g_deaths.add_css_class("run-deaths")
+        trow.append(self.g_time)
+        trow.append(self.g_deaths)
+        nav = Gtk.Box(spacing=4)
+        nav.append(small_button("◀", "Vorherige Seite des Guides", lambda *_: self.guide_step(-1)))
+        nav.append(small_button("▶", "Nächste Seite des Guides", lambda *_: self.guide_step(1)))
+        back = small_button("Markt", "Zurück zu Links, Regex und Kursen", lambda *_: self.show_layer("market"))
+        back.set_hexpand(True)
+        nav.append(back)
+        nav.append(small_button("⚙", "Einstellungen: Zonen-Guide, Höhe, Monitor …", self.open_settings))
+        for w in (self.g_act, self.g_zone, self.g_level, trow, nav):
+            z.append(w)
+        z.set_hexpand(False)  # the stretching "Markt" button must not widen the card
+        box.append(z)
+        box.append(self.gpilasters[0])
+
+        self.g_now = column(head("Jetzt"))
+        self.g_now.set_hexpand(True)
+        self.g_now_head = self.g_now.get_first_child()
+        box.append(self.g_now)
+        box.append(self.gpilasters[1])
+        self.g_next = column(head("Danach"))
+        self.g_next.add_css_class("g-dim")
+        self.g_next_head = self.g_next.get_first_child()
+        box.append(self.g_next)
+        box.append(self.gpilasters[2])
+        self.g_info = column(head("Zone"))
+        self.g_info_head = self.g_info.get_first_child()
+        box.append(self.g_info)
+        box.append(self.gpilasters[3])
+
+        # speedrun: campaign time, act time, splits
+        s = self.gspeed = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        s.add_css_class("runcard")
+        s.append(head("Speedrun · Kampagne"))
+        self.g_total = Gtk.Label(xalign=0)
+        self.g_total.add_css_class("run-time")
+        self.g_actline = Gtk.Label(xalign=0)
+        self.g_actline.add_css_class("run-level")
+        self.g_actline.set_ellipsize(3)
+        self.g_splits = Gtk.Label(xalign=0, wrap=True)
+        self.g_splits.add_css_class("status")
+        self.g_splits.set_vexpand(True)
+        self.g_splits.set_valign(Gtk.Align.START)
+        for w in (self.g_total, self.g_actline, self.g_splits):
+            s.append(w)
+        s.set_hexpand(False)
+        box.append(s)
+        return box
+
+    # --- guide layer (data: Exile UI, see guide.py)
+    def show_layer(self, name):
+        if self.layers.get_visible_child_name() == name:
+            return
+        self.layers.set_visible_child_name(name)
+        if name == "guide":
+            self.render_guide()
+        # the frieze puts its rosettes over the pilasters of the visible layer
+        GLib.timeout_add(260, lambda: (self.frieze.queue_draw(), False)[1])
+
+    def guide_step(self, delta):
+        if self.gsession is not None:
+            self.gsession.step(delta)
+            self.render_guide()
+
+    def configure_guide(self):
+        """Settings changed (mode, optional rewards, bandit)."""
+        if self.gsession is not None:
+            self.gsession.configure(self.config)
+            self.render_guide()
+
+    def auto_layer(self):
+        """In the campaign the guide comes to the front, in hideout and maps the market."""
+        if not self.config.get("guide_auto", True) or self.gsession is None or self.runlog is None:
+            return
+        area = self.runlog.area
+        if area is None:
+            return
+        self.show_layer("guide" if self.gsession.is_campaign(area[0]) else "market")
+
+    @staticmethod
+    def fill(box, rows):
+        """rows: [(kind, markup)] -> labels in box (old ones removed)."""
+        child = box.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            box.remove(child)
+            child = nxt
+        bullets = {"step": "◆ ", "optional": "+ ", "info": "i  ", "hint": "", "fact": ""}
+        for kind, mk in rows:
+            lbl = Gtk.Label(xalign=0, wrap=True)
+            lbl.set_wrap_mode(2)  # Pango.WrapMode.WORD_CHAR
+            b = bullets.get(kind, "")
+            lbl.set_markup((f'<span foreground="#7d838b">{b}</span>' if b else "") + mk)
+            lbl.add_css_class(f"g-{kind}")
+            if kind == "hint":
+                lbl.set_margin_start(14)
+            box.append(lbl)
+
+    def render_guide(self):
+        """Fill the guide layer for the current page."""
+        gs = self.gsession
+        if gs is None:
+            self.g_act.set_label("Zonen-Guide")
+            self.g_zone.set_label("wartet auf das Spiel-Log")
+            self.g_level.set_label("")
+            self.fill(self.g_now.body, [("info", "Der Guide folgt den Zonenwechseln aus logs/Client.txt.")])
+            for col in (self.g_next, self.g_info):
+                self.fill(col.body, [])
+            self.tick_guide()
+            return
+        g, d = gs.guide, gs.data
+        st = self.runlog
+        page = g.page()
+        here = st.area[0].lower() if st is not None and st.area else None
+        act = d.pages[page][0] if page is not None else 0
+        self.g_act.set_label(f"{d.act_name(act)} · Seite {g.pos + 1}/{len(g.route)}")
+        start = g.starts[g.pos] if g.route else None
+        zone_code = here if here in d.areas else start
+        info = d.areas.get(zone_code or "", {})
+        self.g_zone.set_label(info.get("name") or (st.zone if st is not None and st.zone else "–"))
+        if here and start and here != start and here in d.areas:
+            self.g_zone.set_tooltip_text(f"Der Guide steht bei {d.area_name(start)}. "
+                                         "Mit ◀ ▶ blätterst du von Hand.")
+        else:
+            self.g_zone.set_tooltip_text(None)
+        # levels: area level, recommendation (enter | you | leave), experience range in PoE 1
+        lvl = st.area[1] if st is not None and st.area and st.area[0].lower() == zone_code else info.get("lvl")
+        me = st.level if st is not None else None
+        parts, cls = [], None
+        if lvl:
+            parts.append(f"Stufe {lvl}")
+        if info.get("rec"):
+            lo, hi = info["rec"][0], info["rec"][-1]
+            parts.append(f"empf. {lo} | {me or '?'} | {hi}")
+            try:
+                if me is not None:
+                    cls = "xp-ok" if float(lo.rstrip("+")) - 1 <= me else "xp-off"
+            except ValueError:
+                pass
+        elif lvl and me and gs.game == "poe1":
+            cls = "xp-ok" if abs(lvl - me) <= gamelog.xp_range(me) else "xp-off"
+            parts.append(f"du {me}")
+        self.g_level.set_label(" · ".join(parts))
+        for c in ("xp-ok", "xp-off"):
+            self.g_level.remove_css_class(c)
+        if cls:
+            self.g_level.add_css_class(cls)
+        # now / next
+        target = g.targets[g.pos] if g.route else None
+        self.g_now_head.set_label(f"Jetzt · {d.area_name(start)}" if start else "Jetzt")
+        rows = g.render(page, act)
+        if here and here not in d.areas and gs.is_campaign(here):
+            rows = [("info", "Diese Zone kennt der Guide noch nicht (neue Spielversion?). "
+                     "Er zeigt die letzte bekannte Seite.")] + rows
+        self.fill(self.g_now.body, rows)
+        nxt = g.page(1)
+        self.g_next_head.set_label(f"Danach · {d.area_name(target)}" if target else "Danach")
+        self.fill(self.g_next.body, g.render(nxt, act) if nxt is not None else [])
+        for col in (self.g_now, self.g_next):
+            col.scroller.get_vadjustment().set_value(0)
+        # zone facts
+        char_class = st.char_class if st is not None else None
+        f = g.facts(page, char_class)
+        rows = []
+        if f["rewards"]:
+            chips = [f'<span foreground="{col}">{GLib.markup_escape_text(label)}{" ×" + str(n) if n > 1 else ""}</span>'
+                     + (' <span foreground="#7d838b">(opt.)</span>' if opt else "")
+                     for label, col, n, opt in f["rewards"]]
+            rows.append(("fact", '<span foreground="#8e939a">Belohnungen</span>  ' + " · ".join(chips)))
+        if f["bosses"]:
+            rows.append(("fact", '<span foreground="#8e939a">Bosse</span>  <span foreground="#e8806e">'
+                         + GLib.markup_escape_text(", ".join(f["bosses"])) + "</span>"))
+        for quest, gems, vendor in f["quests"]:
+            if gems:
+                rows.append(("fact", f'<span foreground="#8e939a">{GLib.markup_escape_text(quest)}</span>  '
+                             f'<span foreground="{guide.GEM}">{len(gems)} Gems zur Wahl</span>'
+                             + (f' · <span foreground="#9fb6cf">{len(vendor)} beim Händler</span>' if vendor else "")))
+            else:
+                rows.append(("fact", f'<span foreground="#8e939a">{GLib.markup_escape_text(quest)}</span>  '
+                             'Gem-Belohnung (Klasse nach dem ersten Level-up bekannt)'))
+        recipe = info.get("recipe")
+        if recipe:
+            rows.append(("fact", f'<span foreground="#8e939a">Crafting</span>  <span foreground="#b7a4e0">'
+                         f'{GLib.markup_escape_text(recipe)}</span>'))
+        if not rows:
+            rows.append(("fact", '<span foreground="#7d838b">keine besonderen Belohnungen auf dieser Seite</span>'))
+        self.fill(self.g_info.body, rows)
+        tips = [f"{q}: " + ", ".join(gems) for q, gems, _v in f["quests"] if gems]
+        self.g_info.set_tooltip_text("\n".join(tips) if tips else None)
+        self.g_info_head.set_label(f"Zone · {d.act_name(info['act'])}" if info else "Zone")
+        self.tick_guide()
+
+    def tick_guide(self):
+        """Every second while the guide is shown: zone timer and speedrun."""
+        st, gs = self.runlog, self.gsession
+        now = time.time()
+        run = st.run if st is not None else None
+        self.g_time.set_label(gamelog.fmt_duration(run.total(now)) if run else "––:––")
+        self.g_deaths.set_label(f"☠ {run.deaths}" if run else "")
+        if gs is None:
+            self.g_total.set_label("––:––")
+            self.g_actline.set_label("")
+            self.g_splits.set_label("")
+            return
+        sr, d = gs.speedrun, gs.data
+        if not sr.s.get("start"):
+            self.g_total.set_label("––:––")
+            self.g_actline.set_label("startet mit neuem Charakter")
+            self.g_splits.set_label(f"in {d.area_name(guide.FIRST_AREA[gs.game])}")
+            return
+        self.g_total.set_label(guide.fmt_time(sr.total(now)))
+        act = sr.s.get("act", 0)
+        best = sr.s.get("best", {}).get(str(act))
+        line = f"{d.act_name(act)} · {guide.fmt_time(sr.act_time(now))}"
+        if sr.s.get("done"):
+            line = "Kampagne geschafft"
+        elif best:
+            line += f"  (Best {guide.fmt_time(best)})"
+        self.g_actline.set_label(line)
+        if sr.active_since is None and not sr.s.get("done"):
+            self.g_actline.set_label(line + " · pausiert")
+        names = guide.ACT_SHORT[gs.game]
+        splits = [f"{names[a] if a < len(names) else a + 1} {guide.fmt_time(sec)}"
+                  + (f" ({guide.fmt_delta(dl)})" if dl is not None else "") for a, sec, dl in sr.splits()]
+        self.g_splits.set_label(" · ".join(splits[-6:]))
 
     # --- game handling
     def current_game(self):
@@ -395,7 +972,9 @@ class PoeBar(Gtk.Application):
     def poll_game(self):
         if self.exe_seen and self.watch_pids and any(pid_alive(p) for p in self.watch_pids):
             return True  # game running and watched: nothing to scan
-        found, exe, launcher = (self.demo, [os.getpid()], []) if self.demo else detect_game()
+        # demo: pretend the game runs (POEBAR_DEMO_PID: an X11 test window that stands in for it)
+        demo_pid = int(os.environ.get("POEBAR_DEMO_PID") or os.getpid())
+        found, exe, launcher = (self.demo, [demo_pid], []) if self.demo else detect_game()
         if exe:
             self.exe_seen = True
         elif not launcher:
@@ -407,7 +986,13 @@ class PoeBar(Gtk.Application):
         changed = det and det != self.detected
         if det is None and self.detected is not None:
             self.close_overlay()  # game closed -> close the overlay browser too
+        if det != self.detected:
+            self.start_gamelog(det, exe)  # follow this game's Client.txt (or stop following)
+        started = det is not None and self.detected is None
         self.detected = det
+        if started and self.layout.name == "dock" and not self.screen_src:
+            self.track_game_screen()  # dock on the game's screen, and follow it while it runs
+            self.screen_src = GLib.timeout_add_seconds(3, self.track_game_screen)
         g = self.current_game()
         if g != self.game or changed:
             self.game = g
@@ -415,7 +1000,10 @@ class PoeBar(Gtk.Application):
             save_json(self.config_path, self.config)
             self.render_game()
             self.refresh_rates()
-        visible = self.detected is not None
+        visible = self.detected is not None or self.force_show
+        if self.tray and (det is not None) != getattr(self, "tray_game", None):
+            self.tray_game = det is not None
+            self.update_tray()
         if visible != self.win.get_visible():
             self.win.set_visible(visible)
             if visible:
@@ -462,6 +1050,8 @@ class PoeBar(Gtk.Application):
                 b.set_tooltip_text(tip)
             b.connect("clicked", self.on_link, url)
             self.links.attach(b, i % cols, i // cols, 1, 1)
+        name = TRADE_TOOLS[g][0]
+        self.trade_btn.set_tooltip_text(f"{name} starten (Preis-Check-Overlay für {GAMES[g]['name']})")
         self.selected_id = None
         self.render_rates()
         self.render_regex()
@@ -469,13 +1059,45 @@ class PoeBar(Gtk.Application):
     def on_link(self, _b, url):
         if callable(url):
             url = url(self.league_name())
-        if self.config.get("browser", "overlay") != "overlay":
+        if self.appimage or self.config.get("browser", "overlay") != "overlay":
             try:
                 Gio.AppInfo.launch_default_for_uri(url, None)
             except Exception as e:
                 self.status.set_label(f"Konnte Link nicht öffnen: {e}")
             return
         self.open_overlay(url)
+
+    def open_external(self, url):
+        """A web link handed over by a trade tool: open it like a link button of the bar."""
+        if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+            return
+        if self.win is None:  # not set up yet: no overlay to put it in
+            try:
+                Gio.AppInfo.launch_default_for_uri(url, None)
+            except Exception:
+                pass
+            return
+        self.on_link(None, url)
+
+    def on_trade_tool(self, _b):
+        """Start the game's trade tool; config "trade_tool_poe1"/"trade_tool_poe2" overrides the command."""
+        name, default = TRADE_TOOLS[self.game]
+        cmd = self.config.get(f"trade_tool_{self.game}") or default
+        args = cmd.split() if isinstance(cmd, str) else list(cmd)
+        exe = os.path.basename(args[0])
+        if subprocess.run(["pgrep", "-x", exe[:15]], stdout=subprocess.DEVNULL).returncode == 0:
+            self.status.set_label(f"{name} läuft bereits")
+            return
+        try:
+            subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True,
+                             env={**os.environ, **TRADE_TOOL_ENV,
+                                  "PATH": SHIM_DIR + os.pathsep + os.environ.get("PATH", "")})
+            self.status.set_label(f"{name} gestartet")
+        except FileNotFoundError:
+            self.status.set_label(f"{name} nicht installiert ({args[0]})")
+        except Exception as e:
+            self.status.set_label(f"{name}-Start fehlgeschlagen: {e}")
 
     # --- overlay browser (own Firefox profile, placed by the KWin script)
     @staticmethod
@@ -534,6 +1156,167 @@ class PoeBar(Gtk.Application):
             return
         self.layout.invoke("toggle")
 
+    # --- run panel (the game's own log file, read only; see gamelog.py)
+    def start_gamelog(self, game, pids=()):
+        """Follow Client.txt of this game; game None (or the setting off) stops following."""
+        if self.gsession is not None and game != self.gsession.game:
+            self.gsession.pause(time.time())  # the game was closed: the speedrun timer stops here
+        self.stop_gamelog()
+        if game and self.config.get("game_log", True):
+            path = gamelog.find_log(game, pids, self.config.get(f"client_log_{game}"))
+            if path:
+                try:
+                    self.gsession = guide.GuideSession(game, self.config)
+                except Exception as e:
+                    print(f"poe-bar: zone guide not available: {e}")
+                    self.gsession = None
+                self.runlog = gamelog.LogState(game)
+                self.follower = gamelog.Follower(path, self.runlog, self.on_gamelog)
+                try:
+                    self.follower.start()
+                except Exception as e:
+                    print(f"poe-bar: cannot read {path}: {e}")
+                    self.follower = self.runlog = self.gsession = None
+            self.run_src = GLib.timeout_add_seconds(1, self.tick_run)
+        self.run_game = game
+        if self.win is not None:
+            self.render_run()
+            self.render_guide()
+            if game is None:
+                self.show_layer("market")
+            else:
+                self.auto_layer()
+
+    def stop_gamelog(self):
+        if self.follower is not None:
+            self.follower.stop()
+        if self.run_src:
+            GLib.source_remove(self.run_src)
+        self.follower = self.runlog = self.run_src = self.gsession = None
+
+    def set_game_log(self, on):
+        """Settings switch: read the game log or not."""
+        self.config["game_log"] = bool(on)
+        self.save_config()
+        self.apply_tier(force=True)
+        self.start_gamelog(self.detected, self.watch_pids)
+
+    def on_gamelog(self, changes, replay):
+        if self.gsession is not None and self.runlog is not None:
+            self.gsession.feed(self.runlog, live=not replay)
+        if self.win is None:
+            return
+        self.render_run()
+        if changes & {"area", "zone", "level", "session"}:
+            self.render_guide()
+        if "area" in changes and not replay:
+            self.auto_layer()
+
+    def render_run(self):
+        """Rebuild the run panel after something changed in the log."""
+        st = self.runlog
+        game = getattr(self, "run_game", None) or self.game
+        for lbl in (self.run_level, self.run_time):
+            for c in ("xp-ok", "xp-off", "paused"):
+                lbl.remove_css_class(c)
+        child = self.run_actions.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.run_actions.remove(child)
+            child = nxt
+        self.runbox.set_tooltip_text(None)
+        if st is None:
+            self.run_zone.set_label("Spiel-Log")
+            self.run_level.set_label("")
+            self.run_time.set_label("––:––")
+            self.run_deaths.set_label("")
+            self.run_info.set_label("Client.txt nicht gefunden" if self.detected else "wartet auf das Spiel")
+            self.runbox.set_tooltip_text(
+                "Gebiet, Map-Timer und Tode kommen aus logs/Client.txt im Spielordner.\n"
+                f"Liegt das Spiel woanders: \"client_log_{game}\" in config.json setzen.")
+            return
+        area = st.area
+        if area is None:
+            self.run_zone.set_label("Warte auf Gebietswechsel")
+            self.run_level.set_label("")
+        else:
+            code, lvl, kind = area
+            name = st.zone or (self.gsession.data.area_name(code) if self.gsession is not None else code)
+            self.run_zone.set_label(name)
+            self.run_zone.set_tooltip_text(f"{name}  ({code})")
+            self.run_level.set_label(f"Stufe {lvl}")
+            tip = f"Gebietsstufe {lvl}"
+            if st.level:
+                tip += f"\n{st.me} ({st.char_class}): Level {st.level}"
+                if game == "poe1" and kind not in ("town", "hideout"):
+                    r = gamelog.xp_range(st.level)
+                    ok = abs(lvl - st.level) <= r
+                    self.run_level.add_css_class("xp-ok" if ok else "xp-off")
+                    tip += (f"\nvolle Erfahrung bis ±{r} Stufen Abstand" if ok else
+                            f"\nmehr als ±{r} Stufen Abstand: weniger Erfahrung")
+            self.run_level.set_tooltip_text(tip)
+        run = st.run
+        self.run_deaths.set_label(f"☠ {run.deaths}" if run else "")
+        if run is not None and run.deaths:
+            self.run_deaths.add_css_class("dead")
+        else:
+            self.run_deaths.remove_css_class("dead")
+        self.tick_run()
+        # the guide layer, then links for this area
+        if self.gsession is not None:
+            b = Gtk.Button(label="Guide ▸")
+            b.add_css_class("range")
+            b.set_tooltip_text("Zonen-Guide: Route, Belohnungen und Speedrun-Timer für die Kampagne")
+            b.connect("clicked", lambda *_: self.show_layer("guide"))
+            self.run_actions.append(b)
+        if area is not None and area[2] not in ("town", "hideout"):
+            links = [("Wiki", gamelog.wiki_url(game, st.zone or area[0]), "Dieses Gebiet im Wiki")]
+            if game == "poe1" and area[2] == "lab":
+                links.append(("Lab-Layout", LAB_LAYOUT, "Heutiges Labyrinth-Layout (poelab)"))
+            for label, url, tip in links:
+                b = Gtk.Button(label=label)
+                b.add_css_class("range")
+                b.set_tooltip_text(tip)
+                b.connect("clicked", self.on_link, url)
+                self.run_actions.append(b)
+
+    def tick_run(self):
+        """Once a second while a game runs: run timer and session line."""
+        st = self.runlog
+        if st is None or self.win is None:
+            return True
+        now = time.time()
+        run = st.run
+        if run is None:
+            self.run_time.set_label("––:––")
+        else:
+            self.run_time.set_label(gamelog.fmt_duration(run.total(now)))
+            if run.active_since is None:
+                self.run_time.add_css_class("paused")
+            else:
+                self.run_time.remove_css_class("paused")
+        parts = []
+        if st.session_start:
+            mins = int(now - st.session_start) // 60
+            parts.append(f"Sitzung {mins // 60}:{mins % 60:02d} h" if mins >= 60 else f"Sitzung {mins} min")
+        n, avg = st.maps()
+        if n:
+            parts.append(f"{n} Map{'s' if n != 1 else ''}" + (f" · Ø {gamelog.fmt_duration(avg)}" if avg else ""))
+        if st.deaths:
+            parts.append(f"☠ {st.deaths}")
+        if run is not None and run.active_since is None and st.area and st.area[2] in ("town", "hideout"):
+            parts.insert(0, "pausiert")
+        self.run_info.set_label(" · ".join(parts))
+        if self.layers.get_visible_child_name() == "guide":
+            self.tick_guide()
+        return True
+
+    def copy_text(self, text):
+        val = GObject.Value()
+        val.init(GObject.TYPE_STRING)
+        val.set_string(text)
+        self.win.get_clipboard().set_content(Gdk.ContentProvider.new_for_value(val))
+
     # --- regex clipboard
     def regex_items(self):
         return self.config.setdefault(f"regex_{self.game}", [])
@@ -547,13 +1330,16 @@ class PoeBar(Gtk.Application):
         items = self.regex_items()
         if not items:
             site = "poe2.re" if self.game == "poe2" else "poe.re"
-            lbl = Gtk.Label(label=f"Noch keine Regex gespeichert.\nAuf {site} kopieren → „+ aus Zwischenablage“.")
+            lbl = Gtk.Label(label=f"Noch leer.\nAuf {site} kopieren,\ndann „+ einfügen“.")
             lbl.add_css_class("regex-empty")
             self.regex_grid.attach(lbl, 0, 0, 1, 1)
             return
-        cols = 3 if len(items) > 4 else 2 if len(items) > 1 else 1
+        cols = 3 if len(items) > 6 else 2 if len(items) > 2 else 1
         for i, it in enumerate(items[:9]):
-            b = Gtk.Button(label=it["name"])
+            b = Gtk.Button()
+            lbl = Gtk.Label(label=it["name"])
+            lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END: long names never widen the panel
+            b.set_child(lbl)
             b.add_css_class("regex")
             b.set_hexpand(True)
             b.set_tooltip_text(f"{it['regex']}\n({len(it['regex'])} Zeichen)")
@@ -567,17 +1353,13 @@ class PoeBar(Gtk.Application):
         items = self.regex_items()
         if idx >= len(items):
             return
-        text = items[idx]["regex"]
-        val = GObject.Value()
-        val.init(GObject.TYPE_STRING)
-        val.set_string(text)
-        self.win.get_clipboard().set_content(Gdk.ContentProvider.new_for_value(val))
+        self.copy_text(items[idx]["regex"])
         name = items[idx]["name"]
-        btn.set_label("✓ Kopiert")
+        btn.get_child().set_label("✓ Kopiert")
         btn.add_css_class("copied")
 
         def restore():
-            btn.set_label(name)
+            btn.get_child().set_label(name)
             btn.remove_css_class("copied")
             return False
 
@@ -682,7 +1464,10 @@ class PoeBar(Gtk.Application):
                 self.economy.fetch(game)
                 GLib.idle_add(self.on_rates_done, game, None)
             except Exception as e:
-                GLib.idle_add(self.on_rates_done, game, str(e))
+                err = str(e)
+                if "CERTIFICATE_VERIFY_FAILED" in err:
+                    err = "keine Zertifikate im System (Paket ca-certificates installieren)"
+                GLib.idle_add(self.on_rates_done, game, err)
 
         threading.Thread(target=work, daemon=True).start()
         return True
@@ -710,7 +1495,7 @@ class PoeBar(Gtk.Application):
         ids = [x.get("id") for x in series]
         if self.selected_id not in ids:
             self.selected_id = ids[0]
-        for idx, s in enumerate(series[:self.rate_cols * RATE_ROWS]):
+        for idx, s in enumerate(series):
             self.rates_box.attach(self.rate_widget(s), idx // RATE_ROWS, idx % RATE_ROWS, 1, 1)
         sel = series[ids.index(self.selected_id)]
         self.chart.set_series(sel)
@@ -786,8 +1571,12 @@ class PoeBar(Gtk.Application):
             c.set_tooltip_text("Änderung in 7 Tagen")
             box.append(c)
         btn.set_child(box)
-        btn.set_tooltip_text(f"{s['label']}: {fmt(s['current'])} {s.get('unit', '')} – im Chart anzeigen")
+        btn.set_size_request(self.rate_card_w, -1)
+        btn.set_tooltip_markup(rate_tooltip(s))
         btn.connect("clicked", self.on_select_series, s.get("id"))
+        rc = Gtk.GestureClick(button=3)
+        rc.connect("pressed", lambda *_a, name=s["label"]: self.on_link(None, wiki_url(self.game, name)))
+        btn.add_controller(rc)
         return btn
 
     def on_select_series(self, _b, sid):
@@ -799,17 +1588,37 @@ class PoeBar(Gtk.Application):
             self.chart.set_days(days)
 
 
+def reexec_for_dock():
+    """Wayland without layer-shell (GNOME): start again through XWayland, where the
+    bar can be an X11 dock window. Only once (POEBAR_REEXEC)."""
+    import sys
+    from .dock import backend, layer_shell
+    if os.environ.get("POEBAR_REEXEC") or not os.environ.get("DISPLAY") or not Gtk.init_check():
+        return
+    if backend() == "wayland" and layer_shell() is None:
+        env = dict(os.environ, GDK_BACKEND="x11", POEBAR_REEXEC="1")
+        os.execve(sys.executable, [sys.executable] + sys.argv, env)
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(prog="poe-bar", description="Bar under Path of Exile 1/2: links, regex, currency rates.")
     ap.add_argument("--demo", choices=sorted(GAMES), help="show the bar as if this game were running")
     ap.add_argument("--config", default=CONFIG_PATH, help="config file (default: %(default)s)")
     ap.add_argument("--quit-after", type=int, default=0, metavar="SECONDS", help="quit automatically (for tests)")
-    ap.add_argument("--layout", choices=["auto", "kwin", "none"], help="window layout backend (default: config or auto)")
+    ap.add_argument("--layout", choices=["auto", "kwin", "dock", "none"],
+                    help="window layout backend (default: config or auto; the AppImage edition: dock)")
+    ap.add_argument("--edition", choices=["pc", "appimage"],
+                    help="pc: KWin, overlay browser, trade tool; appimage: docks itself, tray icon "
+                         "(default: pc, or appimage inside the AppImage)")
     ap.add_argument("--size", metavar="WxH", help="pretend the main display has this size (tests, screenshots)")
     ap.add_argument("--settings", action="store_true", help="open the settings window (in the running bar, if any)")
     ap.add_argument("--version", action="version", version=f"poe-bar {__version__}")
     args = ap.parse_args(argv)
+    if args.edition:
+        edition.set_edition(args.edition)
+    if edition.is_appimage():
+        reexec_for_dock()
     size = tuple(int(v) for v in args.size.lower().split("x")) if args.size else None
     app = PoeBar(args.config, args.demo, args.quit_after, args.layout, size)
     if args.settings:

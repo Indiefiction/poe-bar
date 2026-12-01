@@ -4,6 +4,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "src"))
+if os.environ.get("POEBAR_EDITION") == "appimage" or "appimage" in " ".join(sys.argv[1:]).replace("=", " ").split():
+    from poe_bar import dock  # the AppImage edition docks with gtk4-layer-shell:
+    dock.preload()            # it has to be loaded before GTK (see dock.py)
 from poe_bar.app import main  # noqa: E402
 
 sys.exit(main())

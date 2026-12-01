@@ -2,14 +2,19 @@
 
 This file is the binding list of what PoE Bar does on your computer. A pull request that adds a new file, network, process or D-Bus access must update this list in the same change.
 
+There are two editions (see the README): the source edition for KDE Plasma (KWin places the windows, overlay browser, trade tool button) and the AppImage (docks itself, tray icon, default browser). Rows marked *source* or *AppImage* apply to that edition only.
+
 ## Reads
 
 | What | Why | Code |
 |---|---|---|
 | `/proc/<pid>/cmdline` of all processes | detect PoE (the Steam launcher or `PathOfExile*.exe`). Processes that do not match are skipped after two checks. No scanning while the game runs. | `detect.py: detect_game` |
 | `/proc/<pid>/stat` of the game process | notice when the game ends (every 300 ms) | `detect.py: pid_alive` |
-| `kscreen-doctor -j` (at start and when monitors change) | find the main display (KDE priority 1) | `layout/kwin.py: primary_output` |
+| `logs/Client.txt` of the running game (found through the game's working directory, the Steam libraries in `steamapps/libraryfolders.vdf`, or `client_log_poe1` / `client_log_poe2` in the config) | run panel: area, area level, run timer, deaths, character level. Only while the game runs; at start at most the last 4 MB, then only new lines (inotify). Chat lines are not evaluated, nothing is stored or sent. | `gamelog.py` |
+| `kscreen-doctor -j` (at start and when monitors change; AppImage: only on KDE) | find the main display (KDE priority 1) | `layout/kwin.py: primary_output` |
+| *AppImage:* X11 window list (`_NET_CLIENT_LIST`), the game window's `_NET_WM_PID`, class and position, and the RandR outputs, over `$DISPLAY` (XWayland on Wayland desktops) | find the screen the game is on; at the game's start, then every 3 s while it runs. Only reads; no other window is changed. | `screens.py` |
 | `~/.config/poe-bar/config.json` | settings | `config.py` |
+| `src/poe_bar/data/exile-ui/*.json` (part of PoE Bar) | zone guide: route, areas and quest gem rewards from Exile UI, unchanged copies with SHA-256 in `SOURCE.md`; only `tools/update-guides.py`, run by hand, downloads them | `guide.py` |
 
 ## Writes
 
@@ -20,7 +25,9 @@ This file is the binding list of what PoE Bar does on your computer. A pull requ
 | `~/.cache/poe-bar/icons/` | currency icons |
 | `~/.cache/poe-bar/textures/` | generated marble textures |
 | `~/.cache/poe-bar/kwin/poe-layout.js` | filled-in copy of the KWin script; only `OUTPUT` and `BAR_HEIGHT` are replaced |
-| `~/.local/share/poe-bar/browser-profile/` | the overlay browser's own Firefox profile |
+| `~/.cache/poe-bar/guide.json` | zone guide: current page and speedrun timer (times per act, best times) per game |
+| `~/.local/share/poe-bar/browser-profile/` | *source:* the overlay browser's own Firefox profile |
+| `~/.config/autostart/poe-bar-appimage.desktop` | *AppImage:* only if you turn on *start with login*; starts the AppImage file (`$APPIMAGE`). Turning it off deletes the file. |
 
 ## Network (HTTPS GET only)
 
@@ -31,9 +38,9 @@ This file is the binding list of what PoE Bar does on your computer. A pull requ
 | `poe.ninja/<game>/api/economy/exchange/current/details` | history of one currency, only when you click it; cached for 1 hour |
 | `web.poecdn.com/gen/image/…` | currency icons, once |
 
-No telemetry, no background updates, no other destinations. The overlay browser loads the pages you click.
+No telemetry, no background updates, no update checks, no other destinations. The overlay browser (source) or your default browser (AppImage) loads the pages you click.
 
-## D-Bus (KDE)
+## D-Bus (KDE, source edition)
 
 | Call | Why |
 |---|---|
@@ -41,12 +48,25 @@ No telemetry, no background updates, no other destinations. The overlay browser 
 | `org.kde.kglobalaccel.Component.invokeShortcut` | show, hide or close the overlay browser |
 | `org.freedesktop.DBus.NameHasOwner("org.kde.KWin")` | check whether KWin is running |
 
+PoE Bar itself offers two actions on the session bus (`org.gtk.Actions` on `local.poebar`): `settings` opens the settings window, `open-url` opens an `http`/`https` link like one of its link buttons. The trade tools reach `open-url` through `src/poe_bar/shims/xdg-open` (see below).
+
 The KWin script (`src/poe_bar/kwin/poe-layout.js`) only sets position, size, border and fullscreen state of the PoE windows, the bar and the overlay browser, and registers four shortcuts.
+
+## AppImage: compositor and D-Bus
+
+- **Docking:** on Wayland the bar asks the compositor for a layer-shell surface (gtk4-layer-shell): anchored to the bottom of one screen, with an exclusive zone of its height, so maximized windows end above it. On X11 (and GNOME, through XWayland) it sets its own window to type `DOCK` with `_NET_WM_STRUT_PARTIAL` and moves it to the bottom of the screen. Only the bar's own surface is configured.
+- **Tray icon:** PoE Bar offers `org.kde.StatusNotifierItem` (`/StatusNotifierItem`) and `com.canonical.dbusmenu` (`/MenuBar`) under the name `org.kde.StatusNotifierItem-<pid>-1` and registers it with `org.kde.StatusNotifierWatcher`. Menu clicks change only PoE Bar's own settings.
+- **Actions:** `org.gtk.Actions` on `local.poebar.appimage`: `settings` and `open-url` as above; nothing calls `open-url` in this edition.
+- **Fonts:** the bundled Noto Serif fonts are added to fontconfig for this process only; nothing is installed.
 
 ## Processes
 
-- Starts Firefox with its own profile (`--profile`, `--class local.poebar.browser`) when you click a link.
-- Ends exactly those Firefox processes when the game ends: first gracefully through KWin, after 3 seconds with `SIGTERM`.
+- *AppImage:* hands links you click to the desktop's default browser (`Gio.AppInfo.launch_default_for_uri`). Programs it starts get an environment without the AppImage's library paths.
+- *Source:* starts Firefox with its own profile (`--profile`, `--class local.poebar.browser`) when you click a link.
+- *Source:* ends exactly those Firefox processes when the game ends: first gracefully through KWin, after 3 seconds with `SIGTERM`.
+- *Source:* starts the trade tool of the running game (`awakened-poe-trade` or `exiled-exchange-2`) when you click its button, with two additions to its environment:
+  - `AWAKENED_POE_TRADE_OZONE_PLATFORM=x11`: Awakened PoE Trade runs under XWayland, the only way its overlay lets clicks through to the game.
+  - `src/poe_bar/shims` first in `PATH`: its `xdg-open` hands web links of the tool (such as the *Trade* button of a price check) to the bar, which opens them in the overlay browser. Files, folders, `localhost` pages and everything else go to the system `xdg-open` unchanged.
 
 ## What PoE Bar does not do
 
@@ -58,6 +78,9 @@ The KWin script (`src/poe_bar/kwin/poe-layout.js`) only sets position, size, bor
 
 Please do not open a public issue. Use *Security → Report a vulnerability* in the GitHub repository (private report).
 
-## Verifying releases
+## The AppImage
 
-Once AppImages are published, they are built by a public GitHub Actions run from a git tag. Each release comes with signed `SHA256SUMS` and a build attestation (`gh attestation verify`). Any AppImage can be unpacked with `--appimage-extract` and compared with the source.
+- **Build:** `packaging/build-appimage.sh` builds it in a clean Arch Linux root (official bootstrap image, signature checked) without root rights. The libraries come unchanged from Arch packages; their names and versions are listed in `share/doc/poe-bar/packages.txt` inside the AppImage and next to each release. PoE Bar's own code is plain Python and can be read after `--appimage-extract`.
+- **Bundled libraries and updates:** the AppImage carries its own Python, GTK, OpenSSL and C library. Security fixes in these reach you only with a new PoE Bar release; it does not update itself. Use the newest release.
+- **Verifying:** each release comes with a SHA-256 checksum (`sha256sum -c PoE-Bar-<version>-x86_64.AppImage.sha256`). Planned: building releases in a public GitHub Actions run with a build attestation (`gh attestation verify`).
+- **Certificates:** HTTPS uses the system's CA certificates (`/etc/ssl/certs`, `/etc/pki/…`). If there are none, the rates stay empty and the bar says so.

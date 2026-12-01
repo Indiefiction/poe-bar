@@ -2,9 +2,9 @@
 
 A lightweight bar for Linux that sits below **Path of Exile 1 and 2**: links for the game you are playing, a regex clipboard and live currency rates with price history.
 
-![PoE Bar under Path of Exile 2](docs/assets/img/bar-poe2.png)
+![PoE Bar under Path of Exile 2](docs/assets/img/bar.png)
 
-Open source (MIT) · KDE Plasma 6 · PoE 1 and PoE 2 · **[Project page](https://indiefiction.github.io/poe-bar/)**
+Open source (MIT) · AppImage for any Linux distribution · PoE 1 and PoE 2 · **[Project page](https://indiefiction.github.io/poe-bar/)**
 
 > PoE Bar is a fan project and is not affiliated with or endorsed by Grinding Gear Games.
 
@@ -12,19 +12,45 @@ Open source (MIT) · KDE Plasma 6 · PoE 1 and PoE 2 · **[Project page](https:/
 
 - **Links for the running game:** Trade (current league), poe.ninja, poedb / poe2db, poe.re / poe2.re, FilterBlade, Craft of Exile, bug forum, Timeless and Cluster Jewel calculators, plus your own
 - **Overlay browser:** a separate Firefox profile placed exactly over the game window; `Meta+Shift+B` shows or hides it
+- **Run panel:** reads the game's own `logs/Client.txt` (read only): current area and area level, a run timer that pauses in town and hideout, deaths, maps and average time per session, and links to the wiki, the PoE 1 leveling route or the Labyrinth layout depending on where you are
+- **Zone guide (second layer):** in the campaign the bar switches to a guide for the zone you are in, for PoE 1 and PoE 2: the fastest route with compass directions, the next zone, rewards (uncut gems, currency, books, permanent buffs, trials, crafting recipes, PoE 1 quest gems for your class), bosses, area level against the recommended level, and a speedrun timer with splits per act and best times. Data from [Exile UI](https://github.com/Lailloken/Exile-UI) (MIT). Back to links and prices with *Markt*, to the guide with *Guide ▸*.
+- **Trade tool button:** starts Awakened PoE Trade or Exiled Exchange 2 so that their overlay lets clicks through and their web links open in the overlay browser
 - **Regex clipboard:** up to nine searches per game; click copies, right-click edits; warns above 250 characters
 - **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; price history over 7 / 14 / 30 days or the league
 - **Window layout:** game on top, bar below, browser over the game, always on the main display
-- **Settings (gear button or `--settings`):** bar height with live resizing of the game window, monitor, animations, browser
+- **Settings (gear button or `--settings`):** bar height with live resizing of the game window, monitor, font size, animations, browser
 - **Any resolution:** five layouts from 1366 px wide to ultrawide and 4K; re-arranges itself when the resolution changes
 - **Light on resources:** about 0.5 % of one CPU core with animations, 0.0 % without
 
 The bar's interface is currently in German.
 
+## Two editions
+
+| | AppImage | From source |
+|---|---|---|
+| Runs on | any x86_64 distribution (tested: Ubuntu 22.04/24.04, Debian 12, Fedora 45, openSUSE Tumbleweed, Alpine 3.24) | KDE Plasma 6 |
+| Placement | the bar docks itself at the bottom of the screen the game is on (layer-shell on Wayland, a dock window on X11); a maximized game ends above it | a KWin script places game, bar and overlay browser |
+| Controls | tray icon: height, screen, font size, start with login, settings | gear button, settings window |
+| Links | default browser | overlay browser over the game, or default browser |
+| Trade tool button | – | yes |
+
+Layer-shell docking works on KDE Plasma, Hyprland, Sway, niri, COSMIC, labwc and Wayfire. GNOME has no layer-shell; there the bar runs through XWayland as a dock window, and the tray icon needs the *AppIndicator support* extension.
+
 ## Quick start
 
+### AppImage
+
 ```bash
-# Arch / CachyOS (other distributions: see the project page)
+chmod +x PoE-Bar-*-x86_64.AppImage
+./PoE-Bar-*-x86_64.AppImage
+```
+
+It starts in the tray and shows the bar while PoE 1 or PoE 2 runs. In the game, set *Options → Graphics → Display mode* to **Windowed** and maximize the window. Opening the AppImage a second time opens the settings.
+
+### From source (KDE Plasma 6)
+
+```bash
+# Arch / CachyOS
 sudo pacman -S --needed python-gobject python-cairo gtk4 noto-fonts firefox git
 
 git clone https://github.com/Indiefiction/poe-bar.git
@@ -42,7 +68,8 @@ In the game, set *Options → Graphics → Display mode* to **Windowed**. To sta
 | `--settings` | open the settings window (in the running bar, if there is one) |
 | `--demo poe1\|poe2` | behave as if the game were running (testing, screenshots) |
 | `--size 1920x1080` | simulate a different main display |
-| `--layout auto\|kwin\|none` | window layout backend |
+| `--layout auto\|kwin\|dock\|none` | window layout backend |
+| `--edition pc\|appimage` | run the AppImage edition from source (tests) |
 | `--config PATH` | use another config file |
 | `--quit-after SECONDS` | quit after a while |
 
@@ -53,11 +80,19 @@ In the game, set *Options → Graphics → Display mode* to **Windowed**. To sta
 | Key | Default | Meaning |
 |---|---|---|
 | `bar_height` | `"auto"` | height in px (120–320) or `"auto"` ≈ one ninth of the screen height |
-| `monitor` | `"primary"` | main display (KDE priority 1) or a connector name such as `"DP-2"` |
+| `monitor` | `"primary"` | source edition: main display (KDE priority 1) or a connector name such as `"DP-2"` |
+| `dock_monitor` | `"game"` | AppImage: the screen the game is on, `"primary"` or a connector name |
+| `font_size` | `"auto"` | `"small"`, `"medium"`, `"large"` (needs a bar of 170 px); `"auto"`: small below 160 px |
 | `animations` | `true` | short effects on or off |
+| `game_log` | `true` | run panel and zone guide from the game's `logs/Client.txt` |
+| `guide_auto` | `true` | show the zone guide by itself in the campaign, the market layer in hideout and maps |
+| `guide_leaguestart` | `true` | guide route for a new league (`false`: twink run with gear) |
+| `guide_optionals` | `true` | show optional rewards in the guide |
+| `guide_bandit` | `"none"` | PoE 1 bandit choice for the guide: `none`, `alira`, `kraityn`, `oak` |
+| `client_log_poe1`, `client_log_poe2` | found automatically | path of `Client.txt` if the game is not in a Steam library |
 | `animation_fps` | `15` | frame rate during an effect |
-| `browser` | `"overlay"` | `"default"` opens links in your normal browser |
-| `layout` | `"auto"` | force `"kwin"` or `"none"` |
+| `browser` | `"overlay"` | source edition: `"default"` opens links in your normal browser |
+| `layout` | `"auto"` | force `"kwin"`, `"dock"` or `"none"` |
 | `league_poe1`, `league_poe2` | current league | force a league |
 | `currencies_poe1`, `currencies_poe2` | automatic | your own selection, e.g. `["mirror-of-kalandra"]` |
 | `extra_links_poe1`, `extra_links_poe2` | – | `[["Name", "https://…", "Tooltip"]]` |
@@ -69,24 +104,38 @@ poe-bar                     start script (run from source)
 src/poe_bar/
   app.py                    window, links, regex, rates, game detection, layouts per screen width
   settings.py               settings window
+  edition.py                source edition or AppImage edition
+  dock.py                   docks the bar: layer-shell (Wayland) or X11 dock window
+  screens.py                finds the game window's screen over X11 (read only)
+  tray.py                   tray icon (StatusNotifierItem + DBusMenu over D-Bus)
+  autostart.py              AppImage: XDG autostart entry
+  fonts.py                  AppImage: adds the bundled Noto Serif fonts for this process
   detect.py                 detects PoE via /proc (read only)
+  gamelog.py                reads the game's Client.txt for the run panel (read only)
+  guide.py                  zone guide: route, rewards, progress, speedrun timer
+  data/exile-ui/            guide data from Exile UI (MIT), unchanged; see SOURCE.md
+  shims/xdg-open            hands web links of the trade tools to the bar
   economy.py                poe.ninja client (one request per refresh)
   chart.py                  price history chart
   gallery.py                statue niches, pilasters, frieze
   gfx.py                    drawing helpers, marble generator, animation clock
   style.py                  GTK CSS
-  layout/                   window layout backends (kwin, none)
+  layout/                   window layout backends (kwin, dock, none)
   kwin/poe-layout.js        KWin script, loaded at runtime
   assets/                   statue photos (CC BY 2.0)
+tools/update-guides.py      fetches the guide data from Exile UI (by hand, pinned commit)
+packaging/build-appimage.sh builds the AppImage in a clean Arch root (see PLAN-AppImage.md)
+packaging/tests/            test runs in an invisible nested KWin and in other distributions
 docs/                       project page (GitHub Pages)
 ```
 
 ## Transparency
 
 [SECURITY.md](SECURITY.md) lists everything PoE Bar reads, writes, sends over the network and asks KDE to do. In short:
-- It reads `/proc` to detect the game.
+- It reads `/proc` to detect the game, and the game's own `logs/Client.txt` for the run panel.
 - It talks only to `poe.ninja` and `web.poecdn.com`.
-- It loads a KWin script over D-Bus at start and unloads it on exit.
+- Source edition: it loads a KWin script over D-Bus at start and unloads it on exit.
+- AppImage: it asks X11 where the game window is, shows a tray icon over D-Bus and, if you turn it on, writes an autostart entry.
 - It does not read game memory, send input to the game or modify game files.
 
 ## Performance
@@ -96,6 +145,7 @@ docs/                       project page (GitHub Pages)
 | No game running | about 0.01 % (scan for new processes every 2 s, no downloads) |
 | Game running, animations on | about 0.5 % |
 | Game running, animations off | 0.0 % |
+| AppImage (software rendering), game running | about 0.2 % |
 
 ## Contributing
 
@@ -104,7 +154,9 @@ Bug reports and ideas are welcome as issues. See [CONTRIBUTING.md](CONTRIBUTING.
 ## License and credits
 
 - Code: [MIT](LICENSE)
+- Zone guide data: Exile UI, MIT
 - Statue photos: ketrin1407 via Wikimedia Commons, CC BY 2.0
+- AppImage: bundled libraries under their own licenses (LGPL, PSF, Apache 2.0, MIT, …), Noto Serif fonts (OFL 1.1); all license texts are inside the AppImage
 - Currency data: poe.ninja; currency icons © Grinding Gear Games, loaded at runtime and not redistributed
 
 Details in [CREDITS.md](CREDITS.md).

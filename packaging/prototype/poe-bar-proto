@@ -1,0 +1,274 @@
+#!/usr/bin/python3
+"""PoE Bar prototype for the AppImage edition (phase 0).
+
+Starts as a tray icon. When Path of Exile 1/2 runs, a strip docks at the
+bottom edge of the screen the game is on; it disappears when the game ends.
+Height and screen are set in the tray menu.
+
+  poe-bar-proto [--height N] [--monitor DP-3] [--show] [--game-pid PID]
+                [--selftest SECONDS] [--probe] [--hidden]
+
+--selftest prints a JSON report after SECONDS and quits; --probe also opens a
+maximized test window to check that the compositor keeps the strip free.
+"""
+import argparse
+import json
+import os
+import sys
+
+if os.path.isdir(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "src", "poe_bar")):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "src"))
+
+from poe_bar import dock  # noqa: E402
+
+LS_LOADED = dock.preload()  # before GTK: gtk4-layer-shell has to come before libwayland
+os.environ.setdefault("GSK_RENDERER", "cairo")  # software rendering: no GPU drivers to bundle
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+from poe_bar import detect, screens, tray  # noqa: E402
+
+HEIGHTS = (120, 140, 160, 180, 200, 240)
+CSS = """
+window.proto, window.proto.background { background-color: #121317; }
+.proto label { color: #d4d8de; font-size: 15px; }
+.proto .title { font-size: 20px; font-weight: 700; color: #eef1f4; }
+.proto .dim { color: #8e939a; font-size: 13px; }
+"""
+
+
+def auto_height(mon):
+    h = mon.get_geometry().height if mon else 1440
+    return max(136, min(220, round(h * 0.111)))
+
+
+def draw_icon(cr, s):
+    """Tray icon: a dark plaque with a light strip at the bottom."""
+    r = s * 0.18
+    cr.new_sub_path()
+    for (cx, cy, a0) in ((s - r, r, -1.5708), (s - r, s - r, 0), (r, s - r, 1.5708), (r, r, 3.1416)):
+        cr.arc(cx, cy, r, a0, a0 + 1.5708)
+    cr.close_path()
+    cr.set_source_rgb(0.13, 0.14, 0.16)
+    cr.fill_preserve()
+    cr.set_source_rgb(0.78, 0.80, 0.83)
+    cr.set_line_width(max(1, s / 16))
+    cr.stroke()
+    cr.set_source_rgb(0.79, 0.60, 0.43)
+    cr.rectangle(s * 0.18, s * 0.62, s * 0.64, s * 0.18)
+    cr.fill()
+
+
+def x11_report(win):
+    """Where the X server has our dock window, its type, and the work area."""
+    try:
+        from Xlib import display
+        d = display.Display()
+        w = d.create_resource_object("window", win.get_surface().get_xid())
+        root = d.screen().root
+        g, pos = w.get_geometry(), root.translate_coords(w, 0, 0)
+        atom = d.intern_atom
+        types = w.get_full_property(atom("_NET_WM_WINDOW_TYPE"), 0)
+        strut = w.get_full_property(atom("_NET_WM_STRUT_PARTIAL"), 0)
+        area = root.get_full_property(atom("_NET_WORKAREA"), 0)
+        out = {"geometry": (pos.x, pos.y, g.width, g.height),
+               "type": [d.get_atom_name(t) for t in types.value] if types else None,
+               "strut": list(strut.value) if strut else None,
+               "workarea": list(area.value)[:4] if area else None}
+        d.close()
+        return out
+    except Exception as e:
+        return f"error: {e}"
+
+
+class Proto(Gtk.Application):
+    def __init__(self, args):
+        super().__init__(application_id="local.poebar.proto", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.args = args
+        self.height_choice = args.height or "auto"
+        self.monitor_choice = args.monitor or "game"
+        self.manual = args.show
+        self.game, self.exe = None, []
+        self.game_where = ("", "")
+        self.win = self.dock = self.tray = None
+        self.report = {}
+
+    # --- lifecycle
+    def do_activate(self):
+        if self.win:
+            return
+        self.hold()
+        prov = Gtk.CssProvider()
+        prov.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.win = Gtk.Window(application=self, title="PoE Bar")
+        self.win.add_css_class("proto")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_start=16, margin_top=10)
+        t = Gtk.Label(label="PoE Bar · Prototyp", xalign=0)
+        t.add_css_class("title")
+        self.info = Gtk.Label(xalign=0)
+        self.info2 = Gtk.Label(xalign=0)
+        self.info2.add_css_class("dim")
+        for w in (t, self.info, self.info2):
+            box.append(w)
+        self.win.set_child(box)
+        self.dock = dock.Dock(self.win, self.target_height(), self.target_monitor())
+        try:
+            self.tray = tray.Tray("poe-bar", "PoE Bar", tray.icon_pixmaps(draw_icon), self.menu(),
+                                  on_activate=self.toggle, tooltip="wartet auf Path of Exile")
+        except GLib.Error as e:
+            self.tray, self.report["tray_error"] = None, e.message
+        Gdk.Display.get_default().get_monitors().connect("items-changed", lambda *_: self.relayout())
+        self.poll()
+        GLib.timeout_add_seconds(2, self.poll)
+        if self.args.selftest:
+            if self.args.probe:
+                GLib.timeout_add(int(self.args.selftest * 400), self.open_probe)
+            GLib.timeout_add(int(self.args.selftest * 1000), self.selftest)
+
+    # --- state
+    def monitors(self):
+        ms = Gdk.Display.get_default().get_monitors()
+        return [ms.get_item(i) for i in range(ms.get_n_items())]
+
+    def target_monitor(self):
+        mons = self.monitors()
+        by_name = {m.get_connector(): m for m in mons}
+        if self.monitor_choice != "game":
+            return by_name.get(self.monitor_choice) or (mons[0] if mons else None)
+        name = self.game_where[0]
+        return by_name.get(name) or (mons[0] if mons else None)
+
+    def target_height(self):
+        if self.height_choice == "auto":
+            return auto_height(self.target_monitor())
+        return int(self.height_choice)
+
+    def poll(self):
+        pids = [self.args.game_pid] if self.args.game_pid else []
+        game, exe = (("test", pids) if pids else detect.detect_game()[:2])
+        if game != self.game or (game and self.game_where[0] == ""):
+            self.game, self.exe = game, exe
+            self.game_where = screens.game_output(exe) if game else ("", "")
+            self.game_where = (self.game_where[0] or "", self.game_where[1])
+            self.relayout()
+        return True
+
+    def relayout(self):
+        visible = (bool(self.game) or self.manual) and not self.args.hidden
+        mon = self.target_monitor()
+        self.dock.apply(self.target_height(), mon)
+        names = {"poe1": "PoE 1", "poe2": "PoE 2", "test": "Testfenster"}
+        status = f"{names.get(self.game, self.game)} läuft" if self.game else "wartet auf Path of Exile"
+        self.info.set_label(f"{status} · Bildschirm {mon.get_connector() if mon else '?'} · "
+                            f"Höhe {self.target_height()} px · Andocken: {self.dock.mode}")
+        tray_state = "kein Tray" if not self.tray else ("Tray aktiv" if self.tray.registered else "Tray: kein Host")
+        self.info2.set_label(f"{dock.backend()} · {tray_state} · {self.game_where[1] or 'Spiel nicht gesucht'}")
+        if self.tray:
+            self.tray.set_tooltip(status)
+            self.tray.set_menu(self.menu())
+        if visible != self.win.get_visible():
+            self.win.set_visible(visible)
+
+    def toggle(self):
+        self.manual = not self.manual
+        self.relayout()
+
+    # --- tray menu
+    def menu(self):
+        def pick_height(e):
+            self.height_choice = e["value"]
+            self.relayout()
+
+        def pick_monitor(e):
+            self.monitor_choice = e["value"]
+            self.relayout()
+
+        heights = [{"label": "Automatisch", "radio": True, "state": self.height_choice == "auto",
+                    "value": "auto", "on": pick_height}]
+        heights += [{"label": f"{h} px", "radio": True, "state": str(self.height_choice) == str(h),
+                     "value": h, "on": pick_height} for h in HEIGHTS]
+        mons = [{"label": f"Wie PoE ({self.game_where[0] or '–'})", "radio": True,
+                 "state": self.monitor_choice == "game", "value": "game", "on": pick_monitor}]
+        mons += [{"label": m.get_connector() or "?", "radio": True, "state": self.monitor_choice == m.get_connector(),
+                  "value": m.get_connector(), "on": pick_monitor} for m in self.monitors()]
+        status = "PoE läuft" if self.game else "Wartet auf Path of Exile"
+        return [
+            {"label": status, "enabled": False},
+            {"separator": True},
+            {"label": "Leiste immer zeigen", "check": True, "state": self.manual, "on": lambda e: self.toggle()},
+            {"label": "Höhe", "children": heights},
+            {"label": "Bildschirm", "children": mons},
+            {"separator": True},
+            {"label": "Beenden", "on": lambda e: self.quit()},
+        ]
+
+    # --- self test
+    def open_probe(self):
+        self.probe = Gtk.Window(title="probe")
+        self.probe.maximize()
+        self.probe.present()
+        return False
+
+    def selftest(self):
+        mon = self.target_monitor()
+        g = mon.get_geometry() if mon else None
+        LS = self.dock.ls
+        r = {
+            "python": sys.version.split()[0],
+            "gtk": f"{Gtk.get_major_version()}.{Gtk.get_minor_version()}.{Gtk.get_micro_version()}",
+            "backend": dock.backend(),
+            "gsk_renderer": os.environ.get("GSK_RENDERER"),
+            "layer_shell_lib": LS_LOADED,
+            "layer_shell_protocol": LS.get_protocol_version() if LS else 0,
+            "dock_mode": self.dock.mode,
+            "monitors": [(m.get_connector(), *(lambda q: (q.x, q.y, q.width, q.height))(m.get_geometry()))
+                         for m in self.monitors()],
+            "target_monitor": mon.get_connector() if mon else None,
+            "target_monitor_geometry": (g.x, g.y, g.width, g.height) if g else None,
+            "bar_visible": self.win.get_visible(),
+            "bar_size": (self.win.get_width(), self.win.get_height()),
+            "bar_wanted_height": self.target_height(),
+            "game": self.game,
+            "game_where": self.game_where,
+            "x11_outputs": screens.outputs(),
+            "tray_registered": bool(self.tray and self.tray.registered),
+            "tray_error": self.report.get("tray_error") or (self.tray.error if self.tray else None),
+            "tray_host": bool(self.tray and self.tray.host_available()),
+            "env": dock.environment(),
+        }
+        if getattr(self, "probe", None):
+            r["probe_maximized_size"] = (self.probe.get_width(), self.probe.get_height())
+        if self.dock.mode == "x11":
+            r["x11_dock"] = x11_report(self.win)
+        print("SELFTEST " + json.dumps(r, ensure_ascii=False), flush=True)
+        self.quit()
+        return False
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--height", type=int)
+    p.add_argument("--monitor")
+    p.add_argument("--show", action="store_true", help="show the strip without a running game")
+    p.add_argument("--game-pid", type=int, help="treat this process as the game (testing)")
+    p.add_argument("--selftest", type=float, help="print a JSON report after this many seconds and quit")
+    p.add_argument("--probe", action="store_true", help="with --selftest: test the reserved strip")
+    p.add_argument("--hidden", action="store_true", help="never show the strip (diagnostics on a live desktop)")
+    args = p.parse_args()
+    Gtk.init()
+    # Wayland without layer-shell (GNOME): run through XWayland, where a dock window works
+    if dock.backend() == "wayland" and not dock.layer_shell() and os.environ.get("DISPLAY") \
+            and not os.environ.get("POEBAR_REEXEC"):
+        env = dict(os.environ, GDK_BACKEND="x11", POEBAR_REEXEC="1")
+        os.execve(sys.executable, [sys.executable, os.path.realpath(__file__)] + sys.argv[1:], env)
+    return Proto(args).run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

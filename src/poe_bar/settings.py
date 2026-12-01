@@ -1,4 +1,5 @@
-"""Settings window: bar height (the game window follows live), monitor, animations, browser.
+"""Settings window: bar height (the game window follows live), monitor, type size, animations, game log,
+browser (PC edition) or autostart (AppImage edition).
 
 Every change is saved to config.json at once and applied without a restart.
 """
@@ -66,9 +67,13 @@ class SettingsWindow(Gtk.Window):
         self.spin.connect("value-changed", lambda s: self.on_height(int(s.get_value())))
         self.auto.connect("toggled", self.on_auto)
 
-        # --- monitor
-        names = ["Hauptbildschirm (automatisch)"]
-        self.connectors = ["primary"]
+        # --- monitor (PC edition: where KWin puts game and bar; AppImage: where the bar docks)
+        if app.appimage:
+            names, self.connectors = ["Bildschirm von PoE (automatisch)", "Hauptbildschirm"], ["game", "primary"]
+            want = app.config.get("dock_monitor", "game")
+        else:
+            names, self.connectors = ["Hauptbildschirm (automatisch)"], ["primary"]
+            want = app.config.get("monitor", "primary")
         monitors = Gdk.Display.get_default().get_monitors()
         for i in range(monitors.get_n_items()):
             m = monitors.get_item(i)
@@ -77,10 +82,28 @@ class SettingsWindow(Gtk.Window):
                 self.connectors.append(m.get_connector())
                 names.append(f"{m.get_connector()}  ({g.width} × {g.height})")
         self.monitor = Gtk.DropDown.new_from_strings(names)
-        want = app.config.get("monitor", "primary")
         self.monitor.set_selected(self.connectors.index(want) if want in self.connectors else 0)
         self.monitor.connect("notify::selected", self.on_monitor)
         self.add_row("Monitor", self.monitor)
+
+        # --- type size
+        self.sizes = ["auto", "small", "medium", "large"]
+        self.fsize = Gtk.DropDown.new_from_strings(["automatisch (klein unter 160 px Höhe)", "klein", "mittel",
+                                                    "groß (ab 170 px Höhe)"])
+        want = app.config.get("font_size", "auto")
+        self.fsize.set_selected(self.sizes.index(want) if want in self.sizes else 0)
+        self.fsize.connect("notify::selected", lambda dd, _p: self.app.set_font_size(self.sizes[dd.get_selected()]))
+        self.add_row("Schriftgröße", self.fsize)
+
+        # --- start with the desktop (AppImage edition)
+        if app.appimage:
+            from .autostart import appimage_path, enabled
+            self.autostart = Gtk.Switch(active=enabled())
+            self.autostart.set_halign(Gtk.Align.START)
+            self.autostart.set_sensitive(bool(appimage_path()))
+            self.autostart.connect("notify::active", lambda sw, _p: self.app.set_autostart(sw.get_active()))
+            self.add_row("Autostart", self.autostart,
+                         self.hint("Startet mit der Anmeldung im Tray; die Leiste erscheint, sobald PoE läuft."))
 
         # --- animations
         self.anim = Gtk.Switch(active=bool(app.config.get("animations", True)))
@@ -89,12 +112,51 @@ class SettingsWindow(Gtk.Window):
         self.add_row("Animationen", self.anim,
                      self.hint("Kurze Effekte alle 16–31 s (≈ 0,5 % eines CPU-Kerns). Aus: 0 %."))
 
-        # --- where links open
+        # --- game log (run panel)
+        self.glog = Gtk.Switch(active=bool(app.config.get("game_log", True)))
+        self.glog.set_halign(Gtk.Align.START)
+        self.glog.connect("notify::active", lambda sw, _p: self.app.set_game_log(sw.get_active()))
+        self.add_row("Spiel-Log", self.glog,
+                     self.hint("Gebiet, Map-Timer und Tode aus logs/Client.txt des Spiels. "
+                               "Nur lesen, nichts verlässt den PC."))
+
+        # --- zone guide (second layer; needs the game log)
+        grow = Gtk.Box(spacing=10)
+        self.gauto = Gtk.CheckButton(label="in der Kampagne automatisch zeigen",
+                                     active=bool(app.config.get("guide_auto", True)))
+        self.gauto.connect("toggled", lambda c: self.set_guide("guide_auto", c.get_active()))
+        self.gopt = Gtk.CheckButton(label="optionale Belohnungen",
+                                    active=bool(app.config.get("guide_optionals", True)))
+        self.gopt.connect("toggled", lambda c: self.set_guide("guide_optionals", c.get_active()))
+        grow.append(self.gauto)
+        grow.append(self.gopt)
+        self.add_row("Zonen-Guide", grow,
+                     self.hint("Route, Belohnungen (Uncut Gems, Bücher, Rezepte) und Speedrun-Timer je Zone. "
+                               "Daten: Exile UI (MIT)."))
+        mrow = Gtk.Box(spacing=10)
+        self.gmode = Gtk.DropDown.new_from_strings(["Ligastart (ohne Ausrüstung)", "Twink (mit Ausrüstung)"])
+        self.gmode.set_selected(0 if app.config.get("guide_leaguestart", True) else 1)
+        self.gmode.connect("notify::selected",
+                           lambda dd, _p: self.set_guide("guide_leaguestart", dd.get_selected() == 0))
+        self.bandits = ["none", "alira", "kraityn", "oak"]
+        self.gbandit = Gtk.DropDown.new_from_strings(["Banditen: alle töten", "Alira helfen",
+                                                       "Kraityn helfen", "Oak helfen"])
+        want = app.config.get("guide_bandit", "none")
+        self.gbandit.set_selected(self.bandits.index(want) if want in self.bandits else 0)
+        self.gbandit.set_tooltip_text("Nur PoE 1, Akt 2")
+        self.gbandit.connect("notify::selected",
+                             lambda dd, _p: self.set_guide("guide_bandit", self.bandits[dd.get_selected()]))
+        mrow.append(self.gmode)
+        mrow.append(self.gbandit)
+        self.add_row("Guide-Route", mrow)
+
+        # --- where links open (PC edition; the AppImage always uses the default browser)
         self.browser = Gtk.DropDown.new_from_strings(["Overlay über dem Spiel (eigenes Firefox-Profil)",
                                                       "Normaler Standardbrowser"])
         self.browser.set_selected(0 if app.config.get("browser", "overlay") == "overlay" else 1)
         self.browser.connect("notify::selected", self.on_browser)
-        self.add_row("Links öffnen in", self.browser)
+        if not app.appimage:
+            self.add_row("Links öffnen in", self.browser)
 
         foot = Gtk.Box(spacing=8)
         foot.set_halign(Gtk.Align.END)
@@ -132,8 +194,12 @@ class SettingsWindow(Gtk.Window):
 
     def update_hint(self, height):
         mw, mh = self.app.monitor_size()
-        self.size_hint.set_label(f"Das Spielfenster wird {mw} × {mh - height} px groß, "
-                                 f"die Leiste {mw} × {height} px. Änderungen gelten sofort.")
+        if self.app.appimage:
+            self.size_hint.set_label(f"Die Leiste wird {mw} × {height} px groß; ein maximiertes Spielfenster "
+                                     f"endet darüber ({mw} × {mh - height} px). Änderungen gelten sofort.")
+        else:
+            self.size_hint.set_label(f"Das Spielfenster wird {mw} × {mh - height} px groß, "
+                                     f"die Leiste {mw} × {height} px. Änderungen gelten sofort.")
 
     # --- handlers: save, then apply live (debounced, the game window follows)
     def on_height(self, value):
@@ -164,13 +230,26 @@ class SettingsWindow(Gtk.Window):
         self.schedule()
 
     def on_monitor(self, dd, _pspec):
-        self.app.config["monitor"] = self.connectors[dd.get_selected()]
-        self.app.layout.settings["monitor"] = self.app.config["monitor"]
+        value = self.connectors[dd.get_selected()]
+        if self.app.appimage:
+            self.app.set_dock_monitor(value)
+            return
+        self.app.config["monitor"] = value
+        self.app.layout.settings["monitor"] = value
         self.schedule()
 
     def on_anim(self, sw, _pspec):
         self.app.set_animations(sw.get_active())
         self.app.save_config()
+
+    def set_guide(self, key, value):
+        self.app.config[key] = value
+        self.app.save_config()
+        if key == "guide_auto":
+            if value:
+                self.app.auto_layer()
+        else:
+            self.app.configure_guide()
 
     def on_browser(self, dd, _pspec):
         self.app.config["browser"] = "overlay" if dd.get_selected() == 0 else "default"

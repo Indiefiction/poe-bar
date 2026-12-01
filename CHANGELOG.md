@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+- AppImage for any x86_64 distribution (tested on Ubuntu 22.04/24.04, Debian 12, Fedora 45, openSUSE Tumbleweed, Alpine 3.24; also without FUSE). Starts in the tray and shows the bar while PoE runs, docked at the bottom of the screen the game is on: layer-shell on Wayland (KDE Plasma, Hyprland, Sway, niri, COSMIC, labwc, Wayfire), a dock window on X11 and GNOME. Tray menu: height, screen, font size, start with login, settings. Links open in the default browser; no KWin, no overlay browser, no trade tool button. Bundles Python, GTK 4 and the Noto Serif fonts with all license texts. Built by `packaging/build-appimage.sh` in a clean Arch root.
+- Font size setting (automatic, small, medium, large) in the settings window
+- Shorter project page
+- Zone guide as a second layer of the bar, for PoE 1 and PoE 2, with data from Exile UI (MIT): route of the current zone with compass directions, the next zone, rewards (uncut gems, currency, books, permanent buffs, trials, crafting recipes, PoE 1 quest gems per class), bosses, level recommendation, page buttons. Follows the zone changes from `Client.txt`, finds its place again after skipped zones, keeps the page on detours to town. Switches by itself in the campaign; options for league start or twink, optional rewards and the PoE 1 bandit choice.
+- Speedrun timer for the campaign: starts with a new character, pauses in hideout, maps, while AFK and between sessions; splits per act with best times
+- Run panel from the game's own log (`logs/Client.txt`, read only): area and area level, run timer that pauses in town and hideout, deaths per run, maps and average time per session, character level with the PoE 1 experience range; links to the wiki, the PoE 1 leveling route and the Labyrinth layout depending on the area. Can be switched off in the settings ("Spiel-Log").
+- Narrower regex clipboard
+- Larger type in the guide, run panel, rates and regex panel; bars lower than 160 px keep the smaller type
+- Layout steps start where they fit; below 1880 px the statues give way first
+- Trade tool button: Awakened PoE Trade runs under XWayland so its overlay lets clicks through; its web links (e.g. *Trade* in a price check) open in the overlay browser
+
 ## 0.2.0 – 2026-11-29
 - Own repository; code split into small modules
 - Window layout built in: the KWin script is loaded over D-Bus at start and unloaded on exit, nothing is installed

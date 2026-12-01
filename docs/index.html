@@ -3,231 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PoE Bar – a small bar under Path of Exile for Linux</title>
-<meta name="description" content="PoE Bar is a lightweight, open-source bar for Linux that sits below Path of Exile 1 and 2: game-specific links, a regex clipboard and live currency rates.">
-<meta name="color-scheme" content="dark">
-<meta property="og:title" content="PoE Bar">
-<meta property="og:description" content="A lightweight open-source bar under Path of Exile 1 & 2 on Linux: links, regex clipboard, live currency rates.">
-<meta property="og:image" content="https://indiefiction.github.io/poe-bar/assets/img/social-preview.png">
-<meta property="og:url" content="https://indiefiction.github.io/poe-bar/">
+<title>PoE Bar</title>
+<meta name="description" content="A small bar under Path of Exile 1 and 2 on Linux: links, currency rates, run timer, regex clipboard and a zone guide.">
 <link rel="stylesheet" href="assets/css/site.css">
 </head>
 <body>
-
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="#">PoE Bar</a>
-    <nav>
-      <a href="#features">Features</a>
-      <a href="#install">Install</a>
-      <a href="#config">Configuration</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#faq">FAQ</a>
-      <a href="https://github.com/Indiefiction/poe-bar">GitHub</a>
-    </nav>
-  </div>
-</header>
-
 <main class="wrap">
 
-<div class="intro">
+<header>
   <h1>PoE Bar</h1>
-  <p class="lead">A lightweight bar for Linux that sits below <strong>Path of Exile 1 and 2</strong>. It shows links for the game you are playing, keeps your regex searches at hand and displays live currency rates with price history.</p>
-  <p><span class="badge">Open source · MIT</span><span class="badge">KDE Plasma 6</span><span class="badge">PoE 1 &amp; PoE 2</span></p>
-  <div class="buttons">
-    <a class="button" href="https://github.com/Indiefiction/poe-bar">Source code on GitHub</a>
-    <a class="button" href="#install">Installation</a>
-  </div>
+  <p class="lead">A small bar under Path of Exile 1 and 2 on Linux. It appears when the game starts and docks at the bottom of the game's screen.</p>
+  <p><span class="badge">Linux · AppImage</span><span class="badge">PoE 1 &amp; PoE 2</span><span class="badge">MIT</span><span class="badge">Unofficial fan project</span></p>
+  <a class="button" href="https://github.com/Indiefiction/poe-bar/releases/latest">Download</a>
+  <a class="button" href="https://github.com/Indiefiction/poe-bar">Source code</a>
   <figure>
-    <img class="shot" src="assets/img/hero.png" width="1600" height="1000" alt="Monitor with the game window on top and PoE Bar in the bottom 160 pixels">
-    <figcaption>The game and the bar share the main display. The bar arranges both windows itself.</figcaption>
+    <div class="shot"><img src="assets/img/bar.png" width="2560" height="160" alt="PoE Bar: links, run timer, regex clipboard, currency rates and price chart"></div>
+    <figcaption>Links for the running game, run timer, regex clipboard, currency rates with history. In the campaign a second layer shows the zone guide.</figcaption>
   </figure>
-</div>
+</header>
 
-<section id="features">
-  <h2>Features</h2>
+<section>
+  <h2>Install</h2>
+<pre><code>chmod +x PoE-Bar-*-x86_64.AppImage
+./PoE-Bar-*-x86_64.AppImage</code></pre>
+  <p>PoE Bar starts in the tray. Height, screen, font size and autostart are in its menu. Run the game in <em>Windowed</em> mode and maximize it; it then ends above the bar.</p>
+  <p class="note">Tested on Ubuntu, Debian, Fedora, openSUSE and Alpine (x86_64). Docks on KDE Plasma, Hyprland, Sway and other Wayland desktops with layer-shell, and on X11. GNOME: the tray needs the AppIndicator extension.</p>
+</section>
+
+<section>
+  <h2>Privacy</h2>
   <ul>
-    <li><strong>Links for the running game:</strong> Trade (opens the current league), poe.ninja, poedb / poe2db, poe.re / poe2.re, FilterBlade, Craft of Exile, the bug forum, and the Timeless and Cluster Jewel calculators. You can add your own.</li>
-    <li><strong>Overlay browser:</strong> links open in a separate Firefox profile placed exactly over the game window. <kbd>Meta</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> shows or hides it.</li>
-    <li><strong>Regex clipboard:</strong> up to nine saved searches per game. Click copies, right-click edits. Warns above 250 characters, the limit of the in-game search field.</li>
-    <li><strong>Currency rates:</strong> the Divine Orb rate plus the most valuable traded currencies with their 7-day trend, from poe.ninja.</li>
-    <li><strong>Price history:</strong> click a rate to chart it over 7, 14 or 30 days or the whole league.</li>
-    <li><strong>Window layout:</strong> game on top, bar below, browser over the game, always on the main display. Set the bar height in the settings and the game window follows immediately.</li>
-    <li><strong>Any resolution:</strong> five layouts from 1366 px wide to ultrawide and 4K. When the resolution changes, everything is placed again.</li>
-    <li><strong>Automatic:</strong> the bar appears when PoE 1 or PoE 2 starts and disappears within half a second after the game closes.</li>
+    <li>Reads only which programs run, the game's own log file <code>logs/Client.txt</code>, and where the game window is.</li>
+    <li>Connects only to poe.ninja (rates) and the game's image server (currency icons). No telemetry, no account.</li>
+    <li>Sends nothing to the game, presses no keys, does not touch game files or memory.</li>
   </ul>
-  <figure>
-    <div class="scroll-x"><img class="shot" src="assets/img/bar-poe2.png" width="2560" height="160" alt="PoE Bar under Path of Exile 2"></div>
-    <figcaption>Path of Exile 2, real screenshot at 2560 × 160 px (scroll sideways).</figcaption>
-  </figure>
-  <figure>
-    <div class="scroll-x"><img class="shot" src="assets/img/bar-poe1.png" width="2560" height="160" alt="PoE Bar under Path of Exile 1"></div>
-    <figcaption>Path of Exile 1. Grey and silver throughout, with small accents in amber (PoE 1) or ice blue (PoE 2).</figcaption>
-  </figure>
+  <p class="note">The full list of what it reads, writes and sends: <a href="https://github.com/Indiefiction/poe-bar/blob/main/SECURITY.md">SECURITY.md</a>. Each release comes with a SHA-256 checksum and the list of the packages inside.</p>
 </section>
 
-<section id="design">
-  <h2>Design</h2>
-  <div class="statues">
-    <figure><img class="shot" src="assets/img/niche-venus.png" width="260" height="320" alt="Statue of Venus in a lit niche"></figure>
-    <div class="text">
-      <p>The bar is styled after a gallery of the Paris Salon around 1890: dark marble plaques, silver mouldings and two statues in lit niches. Hover a statue to turn its lamp up and read its story.</p>
-      <ul>
-        <li><strong>Vénus</strong> by Charles Georges Ferville-Suan, 1889.</li>
-        <li><strong>Diane</strong> by Henri-Édouard Lombard, marble shown at the Salon of 1895. Its plaster model was made at the Villa Medici in 1886 and was probably lost in a fire at Chantilly in 1941.</li>
-      </ul>
-      <p>The animations are short and rare: the scene is still most of the time, and a glint or sheen runs every 16–31 seconds.</p>
-    </div>
-    <figure><img class="shot" src="assets/img/niche-diane.png" width="260" height="320" alt="Statue of Diana in a lit niche"></figure>
-  </div>
-</section>
-
-<section id="install">
-  <h2>Installation</h2>
-  <p>An AppImage is planned. Until then, run PoE Bar from source with your distribution's GTK packages.</p>
-  <h3>1. Install dependencies</h3>
-<pre><code># Arch, CachyOS, Manjaro
-sudo pacman -S --needed python-gobject python-cairo gtk4 noto-fonts firefox git
-
-# Fedora
-sudo dnf install python3-gobject python3-cairo gtk4 google-noto-serif-fonts firefox git
-
-# Debian, Ubuntu 24.04+
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 fonts-noto-core firefox git</code></pre>
-  <p class="note">Package names can differ between versions. Requires Python 3.11+ and GTK 4.12+.</p>
-  <h3>2. Get it and try it</h3>
-<pre><code>git clone https://github.com/Indiefiction/poe-bar.git
-cd poe-bar
-./poe-bar --demo poe2 --quit-after 30   # shows the bar for 30 s, no game needed</code></pre>
-  <h3>3. In the game</h3>
-  <p>Set <em>Options → Graphics → Display mode</em> to <strong>Windowed</strong>. PoE Bar takes care of size and position.</p>
-  <h3>4. Start with your desktop</h3>
-<pre><code>mkdir -p ~/.config/autostart
-cat &gt; ~/.config/autostart/poe-bar.desktop &lt;&lt;EOF
-[Desktop Entry]
-Type=Application
-Name=PoE Bar
-Exec=$PWD/poe-bar
-EOF</code></pre>
-  <p>The bar stays hidden until PoE 1 or PoE 2 is running.</p>
-
-  <h3>Supported desktops</h3>
-  <table>
-    <tr><th>Desktop</th><th>Bar</th><th>Automatic window layout</th></tr>
-    <tr><td>KDE Plasma 6 (Wayland, X11)</td><td>yes</td><td>yes, via a KWin script loaded at runtime</td></tr>
-    <tr><td>Hyprland, Sway, Wayfire, niri</td><td>yes</td><td>planned</td></tr>
-    <tr><td>Other X11 window managers</td><td>yes</td><td>planned</td></tr>
-    <tr><td>GNOME</td><td>yes</td><td>not possible without an extension</td></tr>
-  </table>
-</section>
-
-<section id="config">
-  <h2>Configuration</h2>
-  <div class="two">
-    <div>
-      <p>Click the gear button in the bar, or run <code>poe-bar --settings</code> when no game is running. Changes apply immediately.</p>
-      <ul>
-        <li>Bar height, 120–320 px or automatic (about one ninth of the screen height); the game window resizes as you drag</li>
-        <li>Monitor (default: the main display)</li>
-        <li>Animations on or off</li>
-        <li>Open links in the overlay or in your default browser</li>
-      </ul>
-    </div>
-    <figure><img class="shot" src="assets/img/settings.png" width="699" height="343" alt="Settings window"><figcaption>The bar's interface is currently in German.</figcaption></figure>
-  </div>
-  <p>Everything is stored in <code>~/.config/poe-bar/config.json</code>:</p>
-  <table>
-    <tr><th>Key</th><th>Default</th><th>Meaning</th></tr>
-    <tr><td><code>bar_height</code></td><td><code>"auto"</code></td><td>height in px (120–320) or <code>"auto"</code></td></tr>
-    <tr><td><code>monitor</code></td><td><code>"primary"</code></td><td>main display, or a connector name such as <code>"DP-2"</code></td></tr>
-    <tr><td><code>animations</code></td><td><code>true</code></td><td>short effects on or off</td></tr>
-    <tr><td><code>browser</code></td><td><code>"overlay"</code></td><td><code>"default"</code> opens links in your normal browser</td></tr>
-    <tr><td><code>league_poe1</code>, <code>league_poe2</code></td><td>current league</td><td>force a league</td></tr>
-    <tr><td><code>currencies_poe1</code>, <code>currencies_poe2</code></td><td>automatic</td><td>your own selection, e.g. <code>["mirror-of-kalandra"]</code></td></tr>
-    <tr><td><code>extra_links_poe1</code>, <code>extra_links_poe2</code></td><td>–</td><td><code>[["Name", "https://…", "Tooltip"]]</code></td></tr>
-  </table>
-
-  <h3>Screen sizes</h3>
-  <table>
-    <tr><th>Width</th><th>Example</th><th>Layout</th></tr>
-    <tr><td>3200 px and up</td><td>3440 × 1440, 3840 × 2160</td><td>wide: 12 rate cards, longer chart</td></tr>
-    <tr><td>2300–3199 px</td><td>2560 × 1440</td><td>full</td></tr>
-    <tr><td>1800–2299 px</td><td>1920 × 1080</td><td>compact: links in three rows, 6 rate cards</td></tr>
-    <tr><td>1500–1799 px</td><td>1600 × 900</td><td>without the regex panel</td></tr>
-    <tr><td>below 1500 px</td><td>1366 × 768</td><td>also without the statues</td></tr>
-  </table>
-  <p class="note">Widths are logical pixels: a 4K monitor at 200 % scaling counts as 1920 px.</p>
-  <figure><div class="scroll-x"><img class="shot" src="assets/img/res-1920.png" width="1920" height="136" alt="Compact layout at 1920 px"></div><figcaption>1920 × 1080, compact layout</figcaption></figure>
-  <figure><div class="scroll-x"><img class="shot" src="assets/img/res-3440.png" width="3440" height="160" alt="Wide layout at 3440 px"></div><figcaption>3440 × 1440, wide layout</figcaption></figure>
-</section>
-
-<section id="performance">
-  <h2>Performance</h2>
-  <table>
-    <tr><th>State</th><th>CPU (one core)</th></tr>
-    <tr><td>No game running (bar hidden)</td><td>about 0.01 %: a scan for new processes every 2 s, no downloads</td></tr>
-    <tr><td>Game running, animations on</td><td>about 0.5 %</td></tr>
-    <tr><td>Game running, animations off</td><td>0.0 %</td></tr>
-  </table>
-  <p class="note">Measured over 40 s on KDE Plasma 6 Wayland (CachyOS).</p>
-</section>
-
-<section id="privacy">
-  <h2>Privacy and transparency</h2>
-  <p>The code is plain Python and JavaScript, nothing compiled or obfuscated. The complete list of what PoE Bar reads, writes, sends and asks KDE to do is in <a href="https://github.com/Indiefiction/poe-bar/blob/main/SECURITY.md">SECURITY.md</a>. In short:</p>
-  <ul>
-    <li><strong>Reads</strong> <code>/proc</code> to detect the game, and the monitor list from <code>kscreen-doctor</code>.</li>
-    <li><strong>Network:</strong> only <code>poe.ninja</code> (one request every 10 minutes while a game runs; price history only when you click a rate) and <code>web.poecdn.com</code> for currency icons. No telemetry.</li>
-    <li><strong>Writes</strong> only to <code>~/.config/poe-bar</code>, <code>~/.cache/poe-bar</code> and its own Firefox profile.</li>
-    <li><strong>KDE:</strong> loads a KWin script over D-Bus at start and unloads it on exit. Nothing is installed.</li>
-    <li><strong>Does not</strong> read game memory, send input to the game, automate anything, or modify game files.</li>
-  </ul>
-</section>
-
-<section id="faq">
-  <h2>FAQ</h2>
-  <details><summary>Is it allowed? Can I get banned?</summary>
-    <p>PoE Bar is an ordinary window next to the game. It does not read game memory, send input, automate anything or modify the game client. Grinding Gear Games does not guarantee any third-party tool, so use it at your own risk.</p></details>
-  <details><summary>Does it slow down my game?</summary>
-    <p>Hardly: about 0.5 % of one CPU core with animations, 0.0 % without. While the game runs it does not scan processes and only fetches new rates every 10 minutes.</p></details>
-  <details><summary>Which monitor does it use?</summary>
-    <p>The main display, which is priority 1 in KDE's display settings. You can choose another monitor in the settings.</p></details>
-  <details><summary>How do I change the bar height?</summary>
-    <p>Use the gear button in the bar, or run <code>poe-bar --settings</code>. The game window resizes while you drag the slider.</p></details>
-  <details><summary>Why is the window layout KDE-only?</summary>
-    <p>On Wayland only the compositor may move other programs' windows. KDE allows this through KWin scripts. Backends for Hyprland, Sway and X11 are planned. On other desktops the bar works, but you arrange the windows yourself.</p></details>
-  <details><summary>Does it work with the standalone client (without Steam)?</summary>
-    <p>Game detection also finds the standalone executable (<code>PathOfExile*.exe</code>), but the automatic window layout currently only recognises the Steam window classes. Only the Steam version under Proton has been tested.</p></details>
-  <details><summary>Why Firefox?</summary>
-    <p>The overlay uses its own Firefox profile so it can be placed over the game without touching your normal browser windows, tabs and logins. Set <code>"browser": "default"</code> to use your default browser instead.</p></details>
-  <details><summary>Is this an official Grinding Gear Games product?</summary>
-    <p>No. PoE Bar is an independent fan project and is not affiliated with or endorsed by Grinding Gear Games.</p></details>
-  <details><summary>How do I uninstall it?</summary>
-<pre><code>rm ~/.config/autostart/poe-bar.desktop
-rm -r ~/.config/poe-bar ~/.cache/poe-bar ~/.local/share/poe-bar</code></pre>
-    <p>The KWin script disappears on its own when the bar quits.</p></details>
-</section>
-
-<section id="roadmap">
-  <h2>Roadmap</h2>
-  <ul>
-    <li>Window layout backends for Hyprland, Sway and X11; the bar as a layer-shell panel</li>
-    <li>AppImage built in public CI, with checksums, signature and build attestation</li>
-    <li>Optional button to set the game's display mode and resolution, with a preview of the change and a backup</li>
-    <li>English interface</li>
-  </ul>
+<section>
+  <h2>License</h2>
+  <p>MIT. The AppImage bundles Python, GTK and other open-source libraries under their own licenses; the texts are inside it. Zone guide data from <a href="https://github.com/Lailloken/Exile-UI">Exile UI</a> (MIT), Noto Serif fonts (OFL), statue photos by ketrin1407 (CC BY 2.0), rates from <a href="https://poe.ninja">poe.ninja</a>. Details: <a href="https://github.com/Indiefiction/poe-bar/blob/main/CREDITS.md">CREDITS.md</a>.</p>
 </section>
 
 </main>
-
 <footer>
-  <div class="wrap">
-    <p>PoE Bar is open source under the <a href="https://github.com/Indiefiction/poe-bar/blob/main/LICENSE">MIT license</a>. Bug reports and ideas are welcome as <a href="https://github.com/Indiefiction/poe-bar/issues">GitHub issues</a>.</p>
-    <p>Statue photos by ketrin1407 via Wikimedia Commons, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> (<a href="https://commons.wikimedia.org/wiki/File:Charles_Georges_Ferville-Suan_(1847-1925)_-_Venus_(1889)_(21334953896).png">Venus</a>, <a href="https://commons.wikimedia.org/wiki/File:Henri-%C3%89douard_Lombard_(1855%E2%80%931929)_%E2%80%93_Diane_(1895).png">Diane</a>), cut out and converted to grey tones. Currency data from <a href="https://poe.ninja">poe.ninja</a>.</p>
-    <p>Path of Exile is a trademark of Grinding Gear Games. PoE Bar is a fan project, not affiliated with or endorsed by Grinding Gear Games. Currency icons visible in screenshots are © Grinding Gear Games.</p>
-    <p>This page loads nothing from other servers: no cookies, no trackers, no external fonts. It is hosted by GitHub Pages under GitHub's privacy statement.</p>
-  </div>
+  <div class="wrap">Path of Exile is a trademark of Grinding Gear Games. PoE Bar is a fan project, not affiliated with or endorsed by Grinding Gear Games.</div>
 </footer>
-
 </body>
 </html>
