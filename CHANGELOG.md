@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Windows: the bar now lies on the screen's bottom edge, over the taskbar (*Placement → Bottom edge*, the default). As an app bar Windows always kept it above the taskbar, which left a gap at the bottom once the game hid the taskbar; *Above the taskbar* keeps that behaviour.
+- Windows: while the game runs, its window is made borderless and set to the full screen width, from the top of the screen down to the bar (settings / tray: *Fit the game window above the bar*, on by default; off gives the frame back). Use the game's *Windowed* display mode.
+- Windows: width of the docked bar in % of the screen, left, centered or right (settings and tray menu)
 - Windows build: free placement (tray menu *Placement* or settings): the bar becomes a window on top that you move by dragging an empty spot and resize by dragging its edges; it comes back where you left it. *Back to the bottom* puts it back, *Docked* makes it an app bar again. Everything in the bar follows the window's size: the layout steps follow its width, the sections grow and shrink with it, the type follows its height (smallest bar about 750 × 120 px). The same applies to `--layout none`.
 - Windows build: the docked bar shrinks its content to the screen when it would be wider or taller than the strip (small screens, wider fonts), and is put back if something moves it; the tray icon is retried for a minute when Explorer is not ready after login. Placement, drags and the tray are written to `%LOCALAPPDATA%\poe-bar\poe-bar.log`.
 - Windows build (test): docks as an app bar at the bottom of the game's screen, tray icon, autostart through the registry; built and smoke-tested with a stand-in game window on GitHub Actions

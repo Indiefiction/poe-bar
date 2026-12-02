@@ -92,6 +92,9 @@ class DockLayout:
         """Turn the bar window into a dock. Call before the window is shown."""
         from ..dock import Dock
         self.dock = Dock(win, int(self.settings.get("bar_height") or 160), self.monitor())
+        self.dock.over_taskbar = self.settings.get("over_taskbar", True)
+        self.dock.width_pct = int(self.settings.get("width_pct") or 100)
+        self.dock.align = self.settings.get("align") or "center"
         if self.settings.get("free"):
             self.dock.set_free(True, self.settings.get("free_rect"))
 
@@ -99,6 +102,14 @@ class DockLayout:
     def free(self):
         """Windows: the bar is moved and resized by the user instead of docked."""
         return bool(self.dock and self.dock.free)
+
+    def set_dock_layout(self, over_taskbar=None, width_pct=None, align=None):
+        """Windows: bottom edge or above the taskbar, width in %, alignment."""
+        for k, v in (("over_taskbar", over_taskbar), ("width_pct", width_pct), ("align", align)):
+            if v is not None:
+                self.settings[k] = v
+        if self.dock:
+            self.dock.set_layout(over_taskbar, width_pct, align)
 
     def set_free(self, on, rect=None):
         self.settings["free"] = bool(on)

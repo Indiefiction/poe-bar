@@ -242,6 +242,7 @@ user32.GetAsyncKeyState.restype = ctypes.c_short
 user32.GetSystemMetrics.argtypes = [ctypes.c_int]
 SM_SWAPBUTTON = 23
 SWP_NOZORDER = 0x4
+SWP_NOSIZE, SWP_NOMOVE = 0x1, 0x2
 
 
 def cursor_pos():
@@ -355,7 +356,8 @@ class AppBar:
             self.registered = False
 
     def place(self, rect, height):
-        """Reserve `height` physical pixels at the bottom of the screen `rect` and move the window there."""
+        """Reserve `height` physical pixels at the bottom of the screen `rect` and move the window there.
+        Windows puts app bars above the taskbar: the bar ends where the taskbar starts."""
         if not self.hwnd:
             return None
         self.register()
@@ -369,6 +371,20 @@ class AppBar:
         x, y, w, h = d.rc.left, d.rc.top, d.rc.right - d.rc.left, d.rc.bottom - d.rc.top
         user32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
         return (x, y, w, h)
+
+    def place_bottom(self, x, y, w, h):
+        """On the screen's bottom edge, over the taskbar: no reserved strip (Windows would stack
+        an app bar above the taskbar), just a window on top at (x, y) with this size."""
+        if not self.hwnd:
+            return None
+        self.unregister()
+        user32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        return (x, y, w, h)
+
+    def keep_on_top(self):
+        """Back above the taskbar and other always-on-top windows (Windows raises the taskbar)."""
+        if self.hwnd:
+            user32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE)
 
     def place_free(self, x, y, w, h):
         """Free placement: no reserved strip, the window on top at (x, y) with this size (physical pixels)."""
@@ -388,3 +404,62 @@ class AppBar:
 def environment():
     import platform
     return {"windows": platform.version(), "LOCALAPPDATA": bool(os.environ.get("LOCALAPPDATA"))}
+
+
+# --- the game window: borderless, above the bar (what PoE Bar changes in another program's window:
+#     its frame styles and its position/size, nothing else; the frame comes back with restore_game)
+
+GWL_STYLE = -16
+WS_CAPTION, WS_THICKFRAME, WS_SYSMENU = 0x00C00000, 0x00040000, 0x00080000
+WS_MINIMIZEBOX, WS_MAXIMIZEBOX, WS_MAXIMIZE, WS_MINIMIZE = 0x00020000, 0x00010000, 0x01000000, 0x20000000
+WS_EX_DLGMODALFRAME, WS_EX_WINDOWEDGE, WS_EX_CLIENTEDGE, WS_EX_STATICEDGE = 0x1, 0x100, 0x200, 0x20000
+FRAME = WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+FRAME_EX = WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE
+SWP_NOOWNERZORDER, SWP_FRAMECHANGED = 0x200, 0x20
+SW_RESTORE = 9
+user32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
+user32.IsWindow.argtypes = [wt.HWND]
+_frames = {}  # hwnd -> (style, exstyle) before PoE Bar took the frame away
+
+
+def game_window(pids):
+    """(hwnd, (x, y, w, h)) of the largest visible window of these processes, or (None, None)."""
+    wins = [(h, r) for h, r in windows_of(pids) if r[2] - r[0] >= 200 and r[3] - r[1] >= 200]
+    if not wins:
+        return None, None
+    hwnd, r = max(wins, key=lambda w: (w[1][2] - w[1][0]) * (w[1][3] - w[1][1]))
+    return hwnd, (r[0], r[1], r[2] - r[0], r[3] - r[1])
+
+
+def screen_of(hwnd):
+    info = monitor_info(user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST))
+    return info["rect"] if info else None
+
+
+def has_frame(hwnd):
+    return bool(user32.GetWindowLongPtrW(hwnd, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME))
+
+
+def fit_game(hwnd, x, y, w, h):
+    """Borderless at (x, y, w, h), physical pixels. The old frame is remembered for restore_game."""
+    style = user32.GetWindowLongPtrW(hwnd, GWL_STYLE)
+    ex = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    if style & (WS_MAXIMIZE | WS_MINIMIZE):
+        user32.ShowWindow(hwnd, SW_RESTORE)  # a maximized window ignores a new size
+        style = user32.GetWindowLongPtrW(hwnd, GWL_STYLE)
+    if style & FRAME or ex & FRAME_EX:
+        _frames.setdefault(hwnd, (style, ex))
+        user32.SetWindowLongPtrW(hwnd, GWL_STYLE, style & ~FRAME)
+        user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & ~FRAME_EX)
+    user32.SetWindowPos(hwnd, None, x, y, w, h,
+                        SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)
+
+
+def restore_game(hwnd):
+    """Give the game window its frame back (if PoE Bar took it away)."""
+    old = _frames.pop(hwnd, None)
+    if old and user32.IsWindow(hwnd):
+        user32.SetWindowLongPtrW(hwnd, GWL_STYLE, old[0])
+        user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, old[1])
+        user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE
+                            | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED)

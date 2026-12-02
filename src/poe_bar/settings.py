@@ -72,9 +72,11 @@ class SettingsWindow(Gtk.Window):
         # --- placement (Windows build): docked app bar, or a free window moved and resized by hand
         if app.standalone and hasattr(app.layout, "set_free") and sys.platform == "win32":
             prow = Gtk.Box(spacing=10)
-            self.placement = Gtk.DropDown.new_from_strings(["Docked at the bottom of the screen",
+            self.placements = ["bottom", "appbar", "free"]
+            self.placement = Gtk.DropDown.new_from_strings(["Bottom edge of the screen, over the taskbar",
+                                                            "Above the taskbar",
                                                             "Free: drag to move, drag the edges to resize"])
-            self.placement.set_selected(1 if app.is_free() else 0)
+            self.placement.set_selected(self.placements.index(app.placement()))
             self.placement.connect("notify::selected", self.on_placement)
             self.reset_pos = Gtk.Button(label="Back to the bottom")
             self.reset_pos.add_css_class("range")
@@ -83,8 +85,43 @@ class SettingsWindow(Gtk.Window):
             prow.append(self.placement)
             prow.append(self.reset_pos)
             self.add_row("Placement", prow,
-                         self.hint("Free: the bar stays on top where you put it and keeps no strip of the "
-                                   "screen free. Everything in it grows and shrinks with its size."))
+                         self.hint("Bottom edge: the bar covers the taskbar while the game runs. Above the "
+                                   "taskbar: Windows keeps a strip free for it, so a maximized window ends above "
+                                   "both. Free: the bar stays on top where you put it; everything in it grows "
+                                   "and shrinks with its size."))
+
+            # width of the docked bar and where it sits
+            wrow = Gtk.Box(spacing=10)
+            self.width = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 30, 100, 1)
+            self.width.set_hexpand(True)
+            self.width.set_size_request(220, -1)
+            self.width.set_value(int(app.config.get("bar_width", 100)))
+            for mark in (50, 75, 100):
+                self.width.add_mark(mark, Gtk.PositionType.BOTTOM, None)
+            self.width.set_format_value_func(lambda _s, v: f"{int(v)} %")
+            self.width.set_draw_value(True)
+            self.width.set_value_pos(Gtk.PositionType.RIGHT)
+            self.width_src = None
+            self.width.connect("value-changed", self.on_width)
+            self.aligns = ["left", "center", "right"]
+            self.align = Gtk.DropDown.new_from_strings(["Left", "Centered", "Right"])
+            want = app.config.get("bar_align", "center")
+            self.align.set_selected(self.aligns.index(want) if want in self.aligns else 1)
+            self.align.connect("notify::selected",
+                               lambda dd, _p: self.app.set_bar_width(align=self.aligns[dd.get_selected()]))
+            wrow.append(self.width)
+            wrow.append(self.align)
+            self.width_row = wrow
+            self.add_row("Width", wrow, self.hint("Width of the docked bar, in % of the screen."))
+
+            # the game window above the bar
+            self.fitgame = Gtk.Switch(active=bool(app.config.get("fit_game", True)))
+            self.fitgame.set_halign(Gtk.Align.START)
+            self.fitgame.connect("notify::active", lambda sw, _p: self.app.set_fit_game(sw.get_active()))
+            self.add_row("Game window", self.fitgame,
+                         self.hint("With the bar on the bottom edge: while the game runs, its window becomes "
+                                   "borderless, as wide as the screen and ends exactly at the bar. In the game "
+                                   "use Display mode: Windowed. Off: the frame comes back."))
             self.sync_placement()
 
         # --- monitor (PC edition: where KWin puts game and bar; AppImage: where the bar docks)
@@ -216,6 +253,12 @@ class SettingsWindow(Gtk.Window):
             w, h = self.app.bar_size()
             self.size_hint.set_label(f"The bar is free ({w} × {h} px): drag its edges to resize it, "
                                      "drag an empty spot to move it.")
+        elif self.app.standalone and sys.platform == "win32" and self.app.placement() == "bottom":
+            bw = self.app.bar_size()[0]
+            game = (f"the game window becomes {mw} × {mh - height} px"
+                    if self.app.config.get("fit_game", True) else "the game window stays as it is")
+            self.size_hint.set_label(f"The bar will be {bw} × {height} px on the bottom edge; {game}. "
+                                     "Changes apply at once.")
         elif self.app.standalone:
             self.size_hint.set_label(f"The bar will be {mw} × {height} px; a maximized game window "
                                      f"ends above it ({mw} × {mh - height} px). Changes apply at once.")
@@ -252,12 +295,25 @@ class SettingsWindow(Gtk.Window):
         self.schedule()
 
     def on_placement(self, dd, _pspec):
-        self.app.set_placement("free" if dd.get_selected() == 1 else "dock")
+        self.app.set_placement(self.placements[dd.get_selected()])
         self.sync_placement()
+
+    def on_width(self, scale):
+        if self.width_src:
+            GLib.source_remove(self.width_src)
+
+        def apply():
+            self.width_src = None
+            self.app.set_bar_width(round(scale.get_value()))
+            return False
+
+        self.width_src = GLib.timeout_add(200, apply)
 
     def sync_placement(self):
         free = self.app.is_free()
         self.reset_pos.set_sensitive(free)
+        self.width_row.set_sensitive(not free)
+        self.fitgame.set_sensitive(self.app.placement() == "bottom")
         self.height_row.set_sensitive(not free)  # free: the height is the window's own
         self.update_hint(self.app.layout.settings.get("bar_height") or 160)
 

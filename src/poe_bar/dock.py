@@ -5,8 +5,11 @@ niri, COSMIC, labwc, Wayfire). The compositor keeps the strip free like for a
 taskbar, so maximized windows end above it.
 X11 (X11 sessions, and GNOME through XWayland): a window of type DOCK with
 _NET_WM_STRUT_PARTIAL, placed with python-xlib.
-Windows: an app bar (SHAppBarMessage, see win32.py): Windows keeps the strip
-free like for the taskbar. It is given back while the bar is hidden.
+Windows, "bottom" (default): the bar lies on the screen's bottom edge, over the
+taskbar, always on top; the app fits the game window above it (see app.py).
+Windows, "appbar": an app bar (SHAppBarMessage, see win32.py): Windows keeps the
+strip free like for the taskbar, but always above the taskbar. It is given back
+while the bar is hidden.
 Windows, free placement (Dock.free): no reserved strip; the bar is a window on
 top that the user moves and resizes, kept at Dock.free_rect (physical pixels).
 
@@ -69,6 +72,11 @@ class Dock:
         self.free_rect = None   # Windows: (x, y, width, height) of the free bar, physical pixels
         self.settled = False    # Windows: placement done after the bar was shown
         self.watch_src = None   # Windows: keeps the docked bar where it belongs
+        self.over_taskbar = True  # Windows: on the screen's bottom edge (False: app bar above the taskbar)
+        self.width_pct = 100      # Windows: width of the docked bar, % of the screen
+        self.align = "center"     # Windows: where a narrower bar sits: left / center / right
+        self.screen = None        # Windows: (l, t, r, b) of the bar's screen, physical pixels
+        self.phys_height = None   # Windows: the bar's height in physical pixels
         if WINDOWS:
             self.mode = "appbar"
         else:
@@ -108,7 +116,7 @@ class Dock:
                 self.free_rect = self.current_rect() or self.free_rect  # keep where the user put it
                 self._win_apply()
             return
-        self.win.set_default_size(self._geometry()[2] if self.mode != "layer-shell" else 1, self.height)
+        self.win.set_default_size(self.logical_width() if self.mode != "layer-shell" else 1, self.height)
         self.win.set_size_request(-1, self.height)
         if self.ls:
             self.ls.set_exclusive_zone(self.win, self.height)
@@ -121,6 +129,21 @@ class Dock:
     def close(self):
         if self.appbar:
             self.appbar.remove()
+
+    def logical_width(self):
+        """Width of the docked bar in GDK (logical) pixels."""
+        w = self._geometry()[2]
+        return max(200, round(w * self.width_pct / 100)) if self.mode == "appbar" else w
+
+    def set_layout(self, over_taskbar=None, width_pct=None, align=None):
+        """Windows: on the bottom edge or above the taskbar, width in % of the screen, alignment."""
+        if over_taskbar is not None:
+            self.over_taskbar = bool(over_taskbar)
+        if width_pct is not None:
+            self.width_pct = max(30, min(100, int(width_pct)))
+        if align in ("left", "center", "right"):
+            self.align = align
+        self.apply()
 
     def _on_map(self):
         """Windows may still position a new window after it is shown (and GTK may present it
@@ -154,6 +177,8 @@ class Dock:
             self.watch_src = None
             return False
         if not self.free and self.placed:
+            if self.over_taskbar:
+                self.appbar.keep_on_top()  # the taskbar comes forward now and then
             now = self.current_rect()
             if now and tuple(now) != tuple(self.placed):
                 self.misses = getattr(self, "misses", 0) + 1
@@ -217,10 +242,19 @@ class Dock:
                 self.free_rect = (l, b - h, r - l, h)
             self.placed = self.free_rect = self.appbar.place_free(*self.free_rect)
         else:
-            self.placed = self.appbar.place(rect, round(self.height * scale))
+            l, t, r, b = rect
+            h = round(self.height * scale)
+            w = min(r - l, round((r - l) * self.width_pct / 100))
+            x = l if self.align == "left" else r - w if self.align == "right" else l + (r - l - w) // 2
+            if self.over_taskbar:
+                self.placed = self.appbar.place_bottom(x, b - h, w, h)
+            else:
+                self.placed = self.appbar.place((x, t, x + w, b), h)
+        self.screen, self.phys_height = tuple(rect), round(self.height * scale)
         if self.placed != getattr(self, "_logged", None):
             self._logged = self.placed
-            print(f"poe-bar: {'free' if self.free else 'docked'} at {self.placed} on screen {rect}, "
+            how = "free" if self.free else "on the bottom edge" if self.over_taskbar else "above the taskbar"
+            print(f"poe-bar: {how} at {self.placed} on screen {rect}, "
                   f"now {self.current_rect()}", flush=True)
         return False
 

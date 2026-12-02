@@ -157,8 +157,11 @@ class PoeBar(Gtk.Application):
         self.rate_card_w = 190
         if self.standalone:  # docks itself on the game's screen; "monitor" belongs to the PC edition
             self.layout = make_layout({"monitor": self.config.get("dock_monitor", "game"), "bar_height": 160,
-                                       "free": edition.WINDOWS and self.config.get("placement") == "free",
-                                       "free_rect": self.config.get("free_rect")},
+                                       "free": edition.WINDOWS and self.placement() == "free",
+                                       "free_rect": self.config.get("free_rect"),
+                                       "over_taskbar": self.placement() != "appbar",
+                                       "width_pct": int(self.config.get("bar_width", 100)),
+                                       "align": self.config.get("bar_align", "center")},
                                       layout or "dock")
         else:
             self.layout = make_layout({"monitor": self.config.get("monitor", "primary"), "bar_height": 160},
@@ -195,6 +198,9 @@ class PoeBar(Gtk.Application):
         self.resize_src = None
         self.rect_src = None     # Windows, free placement: remembers where the user put the bar
         self.cursor_name = None
+        self.game_src = None     # Windows: fits the game window above the bar while it runs
+        self.game_hwnd = None    # Windows: the game window PoE Bar made borderless
+        self.game_fixes = 0
 
     # --- lifecycle
     def do_activate(self):
@@ -328,7 +334,17 @@ class PoeBar(Gtk.Application):
         """Logical size the layout fits to: the window itself when free, else the screen width × bar height."""
         if self.is_free() and self.win is not None and self.win.get_width() > 1:
             return self.win.get_width(), self.win.get_height()
-        return self.monitor_size()[0], self.layout.settings.get("bar_height") or 160
+        width = self.monitor_size()[0]
+        dock = getattr(self.layout, "dock", None)
+        if dock is not None and dock.mode == "appbar" and not self.size_override:
+            width = dock.logical_width()  # Windows: the bar may be narrower than the screen
+        return width, self.layout.settings.get("bar_height") or 160
+
+    def placement(self):
+        """Windows: "bottom" (screen's bottom edge, over the taskbar), "appbar" (above the
+        taskbar) or "free" (moved and resized by hand)."""
+        p = self.config.get("placement", "bottom")
+        return p if p in ("bottom", "appbar", "free") else "bottom"
 
     def save_config(self):
         save_json(self.config_path, self.config)
@@ -673,11 +689,13 @@ class PoeBar(Gtk.Application):
         return True
 
     def set_placement(self, value):
-        """"dock": app bar at the bottom of the screen; "free": move and resize by hand (Windows)."""
+        """Windows: "bottom", "appbar" or "free" (see placement())."""
         if not hasattr(self.layout, "set_free"):
             return
         free = value == "free"
-        self.config["placement"] = "free" if free else "dock"
+        self.config["placement"] = value
+        if not free:
+            self.layout.set_dock_layout(over_taskbar=value != "appbar")
         self.layout.set_free(free, self.config.get("free_rect") if free else None)
         self.win.set_resizable(free)
         if free and self.rect_src is None:
@@ -688,7 +706,75 @@ class PoeBar(Gtk.Application):
         self.save_config()
         self.relayout()
         self.apply_tier(force=True)
+        self.fit_game_window()
         self.update_tray()
+
+    def set_bar_width(self, pct=None, align=None):
+        """Windows: width of the docked bar in % of the screen, and where it sits."""
+        if pct is not None:
+            self.config["bar_width"] = max(30, min(100, int(pct)))
+        if align is not None:
+            self.config["bar_align"] = align
+        self.save_config()
+        if hasattr(self.layout, "set_dock_layout"):
+            self.layout.set_dock_layout(width_pct=self.config.get("bar_width"), align=align)
+        if not self.is_free():
+            self.win.set_default_size(*self.bar_size())
+        self.fit_type()
+        self.apply_tier()
+        self.update_tray()
+
+    def set_fit_game(self, on):
+        self.config["fit_game"] = bool(on)
+        self.save_config()
+        self.fit_game_window()
+        self.update_tray()
+
+    # --- Windows: the game window above the bar
+    def fitting_game(self):
+        dock = getattr(self.layout, "dock", None)
+        return (edition.WINDOWS and dock is not None and dock.mode == "appbar" and not dock.free
+                and dock.over_taskbar and bool(self.config.get("fit_game", True)))
+
+    def fit_game_window(self):
+        """While the game runs (every 2 s): its window borderless, full screen width, from the top
+        of the bar's screen down to the bar. Gives up when the game keeps changing it back."""
+        if not edition.WINDOWS:
+            return False
+        from . import win32
+        if not self.detected:
+            self.game_src = None
+            return False
+        if not self.fitting_game():
+            if self.game_hwnd:  # switched off or another placement: the frame comes back
+                win32.restore_game(self.game_hwnd)
+                print("poe-bar: game window frame restored", flush=True)
+                self.game_hwnd = None
+            return True
+        dock = self.layout.dock
+        if not dock.screen or not dock.phys_height or not self.win.get_visible():
+            return True
+        hwnd, rect = win32.game_window(self.watch_pids)
+        if not hwnd:
+            return True
+        screen = win32.screen_of(hwnd)
+        if not screen or tuple(screen) != tuple(dock.screen):
+            return True  # the game is on another screen than the bar
+        l, t, r, b = screen
+        target = (l, t, r - l, b - t - dock.phys_height)
+        if tuple(rect) == target and not win32.has_frame(hwnd):
+            self.game_fixes = 0
+            return True
+        self.game_fixes += 1
+        if self.game_fixes > 5:
+            if self.game_fixes == 6:
+                print(f"poe-bar: the game keeps changing its window ({rect}); not fitting it any more "
+                      "until it restarts. In the game use Display mode: Windowed.", flush=True)
+            return True
+        print(f"poe-bar: game window {rect} -> {target}, borderless", flush=True)
+        win32.fit_game(hwnd, *target)
+        self.game_hwnd = hwnd
+        return True
 
     def reset_placement(self):
         """Free bar back to the bottom of its screen, full width."""
@@ -777,14 +863,28 @@ class PoeBar(Gtk.Application):
             {"label": "Show the bar without the game", "check": True, "state": self.force_show,
              "on": lambda e: self.toggle_show()},
             *([{"label": "Placement", "children": [
-                {"label": "Docked at the bottom of the screen", "radio": True, "state": not self.is_free(),
-                 "on": lambda e: self.set_placement("dock")},
+                {"label": "Bottom edge of the screen, over the taskbar", "radio": True,
+                 "state": self.placement() == "bottom", "on": lambda e: self.set_placement("bottom")},
+                {"label": "Above the taskbar", "radio": True,
+                 "state": self.placement() == "appbar", "on": lambda e: self.set_placement("appbar")},
                 {"label": "Free: drag to move, drag the edges to resize", "radio": True,
-                 "state": self.is_free(), "on": lambda e: self.set_placement("free")},
+                 "state": self.placement() == "free", "on": lambda e: self.set_placement("free")},
                 {"separator": True},
                 {"label": "Back to the bottom of the screen", "enabled": self.is_free(),
                  "on": lambda e: self.reset_placement()},
-            ]}] if edition.WINDOWS and hasattr(self.layout, "set_free") else []),
+            ]}, {"label": "Width", "children": [
+                {"label": f"{v} %", "radio": True, "state": int(self.config.get("bar_width", 100)) == v,
+                 "enabled": not self.is_free(), "on": lambda e, v=v: self.set_bar_width(v)}
+                for v in (100, 90, 80, 70, 60, 50)
+            ] + [{"separator": True}] + [
+                {"label": label, "radio": True, "state": self.config.get("bar_align", "center") == key,
+                 "enabled": not self.is_free(), "on": lambda e, k=key: self.set_bar_width(align=k)}
+                for key, label in (("left", "Left"), ("center", "Centered"), ("right", "Right"))
+            ]}, {"label": "Fit the game window above the bar", "check": True,
+                 "state": bool(self.config.get("fit_game", True)),
+                 "enabled": self.placement() == "bottom", "on": lambda e: self.set_fit_game(
+                     not self.config.get("fit_game", True))},
+            ] if edition.WINDOWS and hasattr(self.layout, "set_free") else []),
             {"label": "Height", "children": heights},
             {"label": "Screen", "children": screens_menu},
             {"label": "Font size", "children": sizes},
@@ -1333,6 +1433,10 @@ class PoeBar(Gtk.Application):
             self.start_gamelog(det, exe)  # follow this game's Client.txt (or stop following)
         started = det is not None and self.detected is None
         self.detected = det
+        if started and edition.WINDOWS and not self.game_src:
+            self.game_fixes = 0
+            GLib.timeout_add(1500, lambda: (self.fit_game_window(), False)[1])  # once the bar is placed
+            self.game_src = GLib.timeout_add_seconds(2, self.fit_game_window)
         if started and self.layout.name == "dock" and not self.screen_src:
             self.track_game_screen()  # dock on the game's screen, and follow it while it runs
             self.screen_src = GLib.timeout_add_seconds(3, self.track_game_screen)
