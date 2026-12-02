@@ -553,13 +553,21 @@ class PoeBar(Gtk.Application):
         # would stick out below the screen's edge
         self.fit_type()
         self.apply_tier()
-        if not self.is_free():
+        if not self.is_free() and not (edition.WINDOWS and self.win.get_mapped()):
             self.win.set_default_size(self.bar_size()[0], self.layout.settings["bar_height"])
         if changed:
             self.layout.start()  # main display or bar height changed: place the bar again
-            # and once more after GTK has laid the smaller content out
-            GLib.timeout_add(200, lambda: (self.layout.start(), False)[1])
+        GLib.timeout_add(200, self.settle)
         self.update_tray()
+        return False
+
+    def settle(self):
+        """After a change: new type sizes are in effect now; fit the content and place the bar again."""
+        self.tier_key = None
+        self.fit_type()
+        self.apply_tier()
+        if self.layout.name == "dock":  # (KWin: start() reloads its script, only on real changes)
+            self.layout.start()
         return False
 
     def fit_type(self):
@@ -790,10 +798,12 @@ class PoeBar(Gtk.Application):
         self.save_config()
         if hasattr(self.layout, "set_dock_layout"):
             self.layout.set_dock_layout(width_pct=self.config.get("bar_width"), align=align)
-        if not self.is_free():
+        if not self.is_free() and not (edition.WINDOWS and self.win.get_mapped()):
             self.win.set_default_size(*self.bar_size())
         self.fit_type()
         self.apply_tier()
+        self.layout.start()
+        GLib.timeout_add(200, self.settle)
         self.update_tray()
 
     def set_fit_game(self, on):

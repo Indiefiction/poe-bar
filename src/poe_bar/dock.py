@@ -71,6 +71,7 @@ class Dock:
         self.free = False       # Windows: moved and resized by the user instead of docked
         self.free_rect = None   # Windows: (x, y, width, height) of the free bar, physical pixels
         self.settled = False    # Windows: placement done after the bar was shown
+        self.lifted = False     # Windows: the window was taller than asked and placed higher
         self.watch_src = None   # Windows: keeps the docked bar where it belongs
         self.over_taskbar = True  # Windows: on the screen's bottom edge (False: app bar above the taskbar)
         self.width_pct = 100      # Windows: width of the docked bar, % of the screen
@@ -116,8 +117,16 @@ class Dock:
                 self.free_rect = self.current_rect() or self.free_rect  # keep where the user put it
                 self._win_apply()
             return
-        self.win.set_default_size(self.logical_width() if self.mode != "layer-shell" else 1, self.height)
-        self.win.set_size_request(-1, self.height)
+        if self.mode == "appbar":
+            # Windows: only the placement below sizes the shown window. A minimum height or a new
+            # default size would make GTK resize it itself, at a stale position (seen: the bar at
+            # the top of the screen, 568 px high)
+            self.win.set_size_request(-1, -1)
+            if not self.win.get_mapped():
+                self.win.set_default_size(self.logical_width(), self.height)
+        else:
+            self.win.set_default_size(self.logical_width() if self.mode != "layer-shell" else 1, self.height)
+            self.win.set_size_request(-1, self.height)
         if self.ls:
             self.ls.set_exclusive_zone(self.win, self.height)
             self.ls.set_monitor(self.win, self.monitor)
@@ -179,6 +188,9 @@ class Dock:
         if not self.free and self.placed:
             if self.over_taskbar:
                 self.appbar.keep_on_top()  # the taskbar comes forward now and then
+            if self.lifted:  # taller than asked: try the asked height again (its content may fit now)
+                self._win_apply()
+                return True
             now = self.current_rect()
             if now and tuple(now) != tuple(self.placed):
                 import time
@@ -247,6 +259,7 @@ class Dock:
             w = min(r - l, round((r - l) * self.width_pct / 100))
             x = l if self.align == "left" else r - w if self.align == "right" else l + (r - l - w) // 2
             self.placed = self._place_docked(x, t, w, b, h)
+            self.lifted = False
             now = self.current_rect()
             if self.placed and now and self.placed[3] < now[3] <= (b - t) // 2:
                 # GTK keeps the window taller than asked (its content does not fit yet): lift it by
@@ -254,6 +267,7 @@ class Dock:
                 print(f"poe-bar: bar is {now[3]} px high instead of {h}, lifted to stay on the screen",
                       flush=True)
                 self.placed = self._place_docked(x, t, w, b, now[3])
+                self.lifted = True
         self.screen = tuple(rect)
         # the game window ends where the bar really starts
         self.phys_height = self.placed[3] if self.placed and not self.free else round(self.height * scale)
