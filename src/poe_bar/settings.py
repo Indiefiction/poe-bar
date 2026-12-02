@@ -4,6 +4,7 @@ browser (PC edition) or autostart (AppImage edition).
 Every change is saved to config.json at once and applied without a restart.
 """
 import os
+import sys
 
 import gi
 
@@ -63,9 +64,28 @@ class SettingsWindow(Gtk.Window):
         self.auto.set_active(auto)
         self.updating = False
         self.update_hint(current)
+        self.height_row = hrow
         self.scale.connect("value-changed", lambda s: self.on_height(round(s.get_value())))
         self.spin.connect("value-changed", lambda s: self.on_height(int(s.get_value())))
         self.auto.connect("toggled", self.on_auto)
+
+        # --- placement (Windows build): docked app bar, or a free window moved and resized by hand
+        if app.standalone and hasattr(app.layout, "set_free") and sys.platform == "win32":
+            prow = Gtk.Box(spacing=10)
+            self.placement = Gtk.DropDown.new_from_strings(["Docked at the bottom of the screen",
+                                                            "Free: drag to move, drag the edges to resize"])
+            self.placement.set_selected(1 if app.is_free() else 0)
+            self.placement.connect("notify::selected", self.on_placement)
+            self.reset_pos = Gtk.Button(label="Back to the bottom")
+            self.reset_pos.add_css_class("range")
+            self.reset_pos.set_tooltip_text("Put the free bar back at the bottom of its screen, full width")
+            self.reset_pos.connect("clicked", lambda *_: self.app.reset_placement())
+            prow.append(self.placement)
+            prow.append(self.reset_pos)
+            self.add_row("Placement", prow,
+                         self.hint("Free: the bar stays on top where you put it and keeps no strip of the "
+                                   "screen free. Everything in it grows and shrinks with its size."))
+            self.sync_placement()
 
         # --- monitor (PC edition: where KWin puts game and bar; AppImage: where the bar docks)
         if app.standalone:
@@ -192,7 +212,11 @@ class SettingsWindow(Gtk.Window):
 
     def update_hint(self, height):
         mw, mh = self.app.monitor_size()
-        if self.app.standalone:
+        if self.app.is_free():
+            w, h = self.app.bar_size()
+            self.size_hint.set_label(f"The bar is free ({w} × {h} px): drag its edges to resize it, "
+                                     "drag an empty spot to move it.")
+        elif self.app.standalone:
             self.size_hint.set_label(f"The bar will be {mw} × {height} px; a maximized game window "
                                      f"ends above it ({mw} × {mh - height} px). Changes apply at once.")
         else:
@@ -226,6 +250,16 @@ class SettingsWindow(Gtk.Window):
         else:
             self.app.config["bar_height"] = int(self.spin.get_value())
         self.schedule()
+
+    def on_placement(self, dd, _pspec):
+        self.app.set_placement("free" if dd.get_selected() == 1 else "dock")
+        self.sync_placement()
+
+    def sync_placement(self):
+        free = self.app.is_free()
+        self.reset_pos.set_sensitive(free)
+        self.height_row.set_sensitive(not free)  # free: the height is the window's own
+        self.update_hint(self.app.layout.settings.get("bar_height") or 160)
 
     def on_monitor(self, dd, _pspec):
         value = self.connectors[dd.get_selected()]

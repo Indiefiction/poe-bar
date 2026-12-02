@@ -92,6 +92,18 @@ class DockLayout:
         """Turn the bar window into a dock. Call before the window is shown."""
         from ..dock import Dock
         self.dock = Dock(win, int(self.settings.get("bar_height") or 160), self.monitor())
+        if self.settings.get("free"):
+            self.dock.set_free(True, self.settings.get("free_rect"))
+
+    @property
+    def free(self):
+        """Windows: the bar is moved and resized by the user instead of docked."""
+        return bool(self.dock and self.dock.free)
+
+    def set_free(self, on, rect=None):
+        self.settings["free"] = bool(on)
+        if self.dock:
+            self.dock.set_free(on, rect)
 
     def start(self):
         if self.dock:

@@ -1,5 +1,6 @@
 """The bar itself: window, links, run panel, regex clipboard, rates, game detection, overlay browser."""
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -95,6 +96,28 @@ TIERS = (
 LAB_LAYOUT = "https://www.poelab.com/"                            # PoE 1 daily Labyrinth layouts
 RATE_ROWS = 3
 FULL_TYPE_HEIGHT = 160  # lower bars use the smaller type (class "short"), so three rate rows still fit
+# Free placement (Windows: moved and resized by hand; any window that is not docked):
+# the layout follows the window instead of the screen. Each tier's widths are scaled
+# by width / NEEDED (what the tier needs at scale 1, see the comments in TIERS), and
+# the type by height / FULL_TYPE_HEIGHT.
+NEEDED = {"wide": 3050, "full": 2480, "compact": 1850, "mini": 1590, "tiny": 1170}
+SLACK = 0.92        # requests stay below the window width, so it can always be made narrower
+EDGE = 7            # px at the window's edges that resize it
+EDGE_CURSORS = {"NORTH_WEST": "nw-resize", "NORTH": "n-resize", "NORTH_EAST": "ne-resize",
+                "WEST": "w-resize", "EAST": "e-resize",
+                "SOUTH_WEST": "sw-resize", "SOUTH": "s-resize", "SOUTH_EAST": "se-resize"}
+
+
+def font_rules(css, scale):
+    """Only the font sizes of the bar's CSS, multiplied by scale (the settings window keeps its own)."""
+    bar = re.sub(r"/\*.*?\*/", "", css.split("/* settings window */")[0], flags=re.S)
+    out = []
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", bar):
+        sizes = re.findall(r"font-size:\s*([\d.]+)px", body)
+        if sizes:
+            px = max(8, round(float(sizes[-1]) * scale))
+            out.append(f"{sel.strip()} {{ font-size: {px}px; }}")
+    return "\n".join(out)
 
 
 def rate_tooltip(s):
@@ -133,7 +156,9 @@ class PoeBar(Gtk.Application):
         self.tier, self.rate_cols = None, 3
         self.rate_card_w = 190
         if self.standalone:  # docks itself on the game's screen; "monitor" belongs to the PC edition
-            self.layout = make_layout({"monitor": self.config.get("dock_monitor", "game"), "bar_height": 160},
+            self.layout = make_layout({"monitor": self.config.get("dock_monitor", "game"), "bar_height": 160,
+                                       "free": edition.WINDOWS and self.config.get("placement") == "free",
+                                       "free_rect": self.config.get("free_rect")},
                                       layout or "dock")
         else:
             self.layout = make_layout({"monitor": self.config.get("monitor", "primary"), "bar_height": 160},
@@ -165,6 +190,11 @@ class PoeBar(Gtk.Application):
         self.force_show = False  # AppImage: bar shown from the tray although no game runs
         self.tray = None         # AppImage: tray icon (tray.Tray)
         self.screen_src = None   # AppImage: 3 s check of the game's screen while it runs
+        self.font_scale = None   # free placement: type scaled to the bar's height (None: CSS as written)
+        self.font_prov = None
+        self.resize_src = None
+        self.rect_src = None     # Windows, free placement: remembers where the user put the bar
+        self.cursor_name = None
 
     # --- lifecycle
     def do_activate(self):
@@ -187,6 +217,7 @@ class PoeBar(Gtk.Application):
                 css = css.replace(f'url("{key}")', "none")
         # dialogs (settings, regex editor) use the dark variant of the system theme
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+        self.css = css
         prov = Gtk.CssProvider()
         prov.load_from_string(css)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
@@ -202,8 +233,9 @@ class PoeBar(Gtk.Application):
         if hasattr(self.layout, "attach"):
             self.layout.attach(self.win)  # dock backend: layer-shell / X11 dock, before the window shows
         self.fit_type()
-        self.win.set_resizable(False)
+        self.win.set_resizable(self.is_free())
         self.build()
+        self.install_free_handles()
         if self.standalone:  # no KWin: no overlay browser to toggle, no trade tool button
             self.tcol.set_visible(False)
             self.pilasters[0].set_visible(False)
@@ -211,6 +243,8 @@ class PoeBar(Gtk.Application):
         if self.standalone:
             autostart.refresh()
             self.start_tray()
+        if self.is_free() and hasattr(self.layout, "set_free"):
+            self.rect_src = GLib.timeout_add_seconds(1, self.remember_rect)
         self.watch_monitors()
         if self.settings_at_start:
             GLib.idle_add(lambda: (self.open_settings(), False)[1])
@@ -284,6 +318,16 @@ class PoeBar(Gtk.Application):
             return max(136, min(220, round(monitor_height * 0.111)))
         return max(HEIGHT_MIN, min(HEIGHT_MAX, int(h)))
 
+    def is_free(self):
+        """The bar is a window the user moves and resizes (Windows free placement, or no layout backend)."""
+        return bool(getattr(self.layout, "free", False)) or self.layout.name == "none"
+
+    def bar_size(self):
+        """Logical size the layout fits to: the window itself when free, else the screen width × bar height."""
+        if self.is_free() and self.win is not None and self.win.get_width() > 1:
+            return self.win.get_width(), self.win.get_height()
+        return self.monitor_size()[0], self.layout.settings.get("bar_height") or 160
+
     def save_config(self):
         save_json(self.config_path, self.config)
 
@@ -305,40 +349,87 @@ class PoeBar(Gtk.Application):
         self.settings_win.present()
 
     def apply_tier(self, force=False):
-        """Fit the sections to the width of the main display."""
-        width = self.monitor_size()[0]
+        """Fit the sections to the width of the main display, or of the bar itself when it is free."""
+        width, height = self.bar_size()
+        free = self.is_free()
         name, t = tier_for(width)
-        if name == self.tier and not force:
+        fh = max(0.6, min(1.6, height / FULL_TYPE_HEIGHT)) if free else 1.0
+        key = (name, width, height, free)
+        if key == getattr(self, "tier_key", None) and not force:
             return
+        self.tier_key = key
+        if not free:
+            self.set_tier(name, t, 1.0, 1.0, force)
+            return
+        # free: every section grows and shrinks with the window. The widths are minimums, so
+        # they must stay below the window (SLACK), or it could never be made narrower again:
+        # measure what the bar really needs and scale down, or take the next smaller tier.
+        goal = width * SLACK
+        names = [n for _w, n, _t in TIERS]
+        for tn, tt in [(n, tt) for _w, n, tt in TIERS][names.index(name):]:
+            f = max(0.5, goal / NEEDED[tn])
+            for _ in range(4):
+                scaled = self.set_tier(tn, tt, f, fh, force)
+                force = False
+                need = self.win.get_child().measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+                if need <= goal or scaled <= 0:
+                    break
+                f = max(0.5, f * max(0.2, 1 - (need - goal) / scaled))
+            if need <= width:
+                return
+
+    def set_tier(self, name, t, f, fh, force=False):
+        """Apply tier `t` with its widths scaled by f (statues also by the height factor fh).
+        Returns the sum of the scaled widths (what f can still shrink)."""
+        tier_changed = name != self.tier
         self.tier, self.rate_cols = name, t["rate_cols"]
-        self.tog.set_size_request(t["toggle"], -1)
+        free = f != 1.0 or fh != 1.0
+        total = 0
+
+        def req(widget, v):
+            nonlocal total
+            v = max(0, round(v * f))
+            total += v
+            widget.set_size_request(v, -1)
+            return v
+
+        req(self.tog, t["toggle"])
         # AppImage: the room of the browser/trade-tool column (plus its pilaster) goes to the links
-        self.links.set_size_request(t["links"] + (t["toggle"] + 12 + 14 if self.standalone else 0), -1)
+        req(self.links, t["links"] + (t["toggle"] + 12 + 14 if self.standalone else 0))
         run_on = bool(self.config.get("game_log", True))
         self.runbox.set_visible(run_on)
         self.pilasters[2].set_visible(run_on)
-        self.runbox.set_size_request(t["run"], -1)
+        req(self.runbox, t["run"])
         self.rbox.set_visible(t["regex_on"])
         self.pilasters[3].set_visible(t["regex_on"])
         if t["regex_on"]:
-            self.rbox.set_size_request(t["regex"], -1)
+            req(self.rbox, t["regex"])
         # guide layer: zone card and speedrun fixed, "next" and "zone" only where they fit
-        self.gzone.set_size_request(t["g_zone"], -1)
-        self.gspeed.set_size_request(t["g_speed"], -1)
+        self.gzone.set_size_request(round(t["g_zone"] * f), -1)
+        self.gspeed.set_size_request(round(t["g_speed"] * f), -1)
         for col, pil, w in ((self.g_next, self.gpilasters[2], t["g_next"]), (self.g_info, self.gpilasters[3], t["g_info"])):
             col.set_visible(w > 0)
             pil.set_visible(w > 0)
             if w:
-                col.set_size_request(w, -1)
-        self.rates_scroll.set_size_request(t["rates"], -1)
-        self.rate_card_w = (t["rates"] - 4 * (t["rate_cols"] - 1)) // t["rate_cols"]
+                col.set_size_request(round(w * f), -1)
+        rates = req(self.rates_scroll, t["rates"])
+        self.rate_card_w = max(60, (rates - 4 * (t["rate_cols"] - 1)) // t["rate_cols"])
         for n in (self.statue_l, self.statue_r):
             n.set_visible(t["niches"])
+            n.set_size_request(round(n.WIDTH * min(f, fh)) if free else n.WIDTH, -1)
         if t["compact"]:
             self.win.add_css_class("compact")
         else:
             self.win.remove_css_class("compact")
-        self.render_game()
+        if tier_changed or force:
+            self.render_game()
+        else:  # same tier, other size: resize the price cards in place
+            child = self.rates_box.get_first_child()
+            while child:
+                if isinstance(child, Gtk.Button):
+                    child.set_size_request(self.rate_card_w, -1)
+                child = child.get_next_sibling()
+        return total
 
     def watch_monitors(self):
         """React to resolution changes and to a different main display."""
@@ -370,7 +461,8 @@ class PoeBar(Gtk.Application):
         self.layout.settings["bar_height"] = self.bar_height(mh)
         if (self.layout.output, self.layout.settings["bar_height"]) != before:
             self.layout.start()  # main display or bar height changed: reload the placement script
-        self.win.set_default_size(mw, self.layout.settings["bar_height"])
+        if not self.is_free():
+            self.win.set_default_size(mw, self.layout.settings["bar_height"])
         self.fit_type()
         self.apply_tier()
         self.update_tray()
@@ -380,12 +472,169 @@ class PoeBar(Gtk.Application):
         """Type size: config "font_size" small / medium / large, or "auto":
         bars lower than FULL_TYPE_HEIGHT get the smaller type."""
         size = self.config.get("font_size", "auto")
-        small = size == "small" or (size == "auto" and self.layout.settings["bar_height"] < FULL_TYPE_HEIGHT)
+        free = self.is_free()
+        # free: "auto" scales the type smoothly with the bar's height instead of switching classes
+        small = size == "small" or (size == "auto" and not free
+                                    and self.layout.settings["bar_height"] < FULL_TYPE_HEIGHT)
         for cls, on in (("short", small), ("large", size == "large")):
             if on:
                 self.win.add_css_class(cls)
             else:
                 self.win.remove_css_class(cls)
+        scale = None
+        if free:
+            height = self.bar_size()[1]
+            scale = max(0.65, min(1.6, height / FULL_TYPE_HEIGHT))
+            if size != "auto":
+                scale = max(0.85, min(1.25, scale))  # a fixed choice moves only a little with the size
+            # like the widths, the content must stay a little lower than the window, or it could
+            # never be made lower again: shrink the type until it fits (lowest bar about 110 px)
+            if getattr(self, "barbox", None) is None:  # not built yet: apply_tier comes later
+                self.set_font_scale(round(scale, 2))
+                return
+            self.barbox.set_margin_top(7)
+            self.barbox.set_margin_bottom(6)
+            goal = height - max(3, height * 0.02)
+            for _ in range(5):
+                self.set_font_scale(round(scale, 2))
+                need = self.win.get_child().measure(Gtk.Orientation.VERTICAL, -1)[0] if self.win.get_child() else 0
+                if need <= goal or scale <= 0.5:
+                    break
+                scale = max(0.5, scale * max(0.8, goal / need))
+            return
+        if getattr(self, "barbox", None) is not None:
+            self.barbox.set_margin_top(10)
+            self.barbox.set_margin_bottom(9)
+        self.set_font_scale(None)
+
+    def set_font_scale(self, scale):
+        """Multiply every font size of the bar (None: the CSS as written)."""
+        if scale == self.font_scale:
+            return
+        self.font_scale = scale
+        disp = Gdk.Display.get_default()
+        if self.font_prov is not None:
+            Gtk.StyleContext.remove_provider_for_display(disp, self.font_prov)
+            self.font_prov = None
+        if scale is not None and abs(scale - 1) > 0.01:
+            self.font_prov = Gtk.CssProvider()
+            self.font_prov.load_from_string(font_rules(self.css, scale))
+            Gtk.StyleContext.add_provider_for_display(disp, self.font_prov,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+    # --- free placement: drag to move, drag an edge to resize, the content follows the size
+    def install_free_handles(self):
+        """Edges resize the bar, empty areas move it, both only while it is free.
+        Buttons keep their clicks (they claim the press before it reaches the window)."""
+        def edge_at(x, y):
+            w, h = self.win.get_width(), self.win.get_height()
+            ns = "NORTH" if y < EDGE else "SOUTH" if y > h - EDGE else ""
+            we = "WEST" if x < EDGE else "EAST" if x > w - EDGE else ""
+            return "_".join(p for p in (ns, we) if p) or None
+
+        def set_cursor(name):
+            if name != self.cursor_name:
+                self.cursor_name = name
+                self.win.set_cursor_from_name(name)
+
+        motion = Gtk.EventControllerMotion()
+        motion.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        motion.connect("motion", lambda _c, x, y: set_cursor(EDGE_CURSORS.get(edge_at(x, y))
+                                                             if self.is_free() else None))
+        motion.connect("leave", lambda *_: set_cursor(None))
+        self.win.add_controller(motion)
+
+        def surface_op(g, x, y, edge):
+            surf = self.win.get_surface()
+            if surf is None or not isinstance(surf, Gdk.Toplevel):
+                return
+            g.set_state(Gtk.EventSequenceState.CLAIMED)
+            dev, t = g.get_device(), g.get_current_event_time()
+            if edge:
+                surf.begin_resize(getattr(Gdk.SurfaceEdge, edge), dev, 1, x, y, t)
+            else:
+                surf.begin_move(dev, 1, x, y, t)
+
+        # edges first (capture phase): they win even over a button that reaches the edge
+        rs = Gtk.GestureClick(button=1)
+        rs.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        rs.connect("pressed", lambda g, _n, x, y: self.is_free() and edge_at(x, y)
+                   and surface_op(g, x, y, edge_at(x, y)))
+        self.win.add_controller(rs)
+        # the rest (bubble phase): only presses no button or card took
+        mv = Gtk.GestureClick(button=1)
+        mv.connect("pressed", lambda g, _n, x, y: self.is_free() and not edge_at(x, y)
+                   and surface_op(g, x, y, None))
+        self.win.add_controller(mv)
+        self.win.connect("realize", lambda *_: self.win.get_surface().connect("layout", self.on_bar_layout))
+        if self.win.get_realized():
+            self.win.get_surface().connect("layout", self.on_bar_layout)
+
+    def on_bar_layout(self, _surface, _w, _h):
+        """The window got a new size: fit the content (debounced a little, resizing sends many)."""
+        if not self.is_free():
+            return
+        if self.resize_src:
+            GLib.source_remove(self.resize_src)
+        self.resize_src = GLib.timeout_add(40, self.on_bar_resized)
+
+    def on_bar_resized(self, again=True):
+        self.resize_src = None
+        self.fit_type()  # type first: the widths are measured with it
+        self.apply_tier()
+        self.remember_rect()
+        if again:  # new type sizes take effect with the next frame: check once more then
+            GLib.timeout_add(120, self.refit)
+        return False
+
+    def refit(self):
+        child = self.win.get_child()
+        w, h = self.bar_size()
+        if child is not None and (child.measure(Gtk.Orientation.VERTICAL, -1)[0] > h - 2
+                                  or child.measure(Gtk.Orientation.HORIZONTAL, -1)[0] > w - 2):
+            self.tier_key = None
+            self.on_bar_resized(again=False)
+        return False
+
+    def remember_rect(self):
+        """Windows, free placement: save where the bar is, so it comes back there."""
+        dock = getattr(self.layout, "dock", None)
+        if not self.is_free() or dock is None or not self.win.get_visible():
+            return True
+        rect = dock.current_rect()
+        if rect and rect[2] > 0 and list(rect) != self.config.get("free_rect"):
+            dock.free_rect = tuple(rect)
+            self.config["free_rect"] = list(rect)
+            self.save_config()
+        return True
+
+    def set_placement(self, value):
+        """"dock": app bar at the bottom of the screen; "free": move and resize by hand (Windows)."""
+        if not hasattr(self.layout, "set_free"):
+            return
+        free = value == "free"
+        self.config["placement"] = "free" if free else "dock"
+        self.layout.set_free(free, self.config.get("free_rect") if free else None)
+        self.win.set_resizable(free)
+        if free and self.rect_src is None:
+            self.rect_src = GLib.timeout_add_seconds(1, self.remember_rect)
+        elif not free and self.rect_src is not None:
+            GLib.source_remove(self.rect_src)
+            self.rect_src = None
+        self.save_config()
+        self.relayout()
+        self.apply_tier(force=True)
+        self.update_tray()
+
+    def reset_placement(self):
+        """Free bar back to the bottom of its screen, full width."""
+        self.config.pop("free_rect", None)
+        dock = getattr(self.layout, "dock", None)
+        if dock is not None:
+            dock.free_rect = None
+        self.save_config()
+        if dock is not None and self.win.get_mapped():
+            dock._win_apply()
 
     # --- AppImage edition: the game's screen, the tray icon and its menu
     def track_game_screen(self):
@@ -462,6 +711,15 @@ class PoeBar(Gtk.Application):
             {"separator": True},
             {"label": "Show the bar without the game", "check": True, "state": self.force_show,
              "on": lambda e: self.toggle_show()},
+            *([{"label": "Placement", "children": [
+                {"label": "Docked at the bottom of the screen", "radio": True, "state": not self.is_free(),
+                 "on": lambda e: self.set_placement("dock")},
+                {"label": "Free: drag to move, drag the edges to resize", "radio": True,
+                 "state": self.is_free(), "on": lambda e: self.set_placement("free")},
+                {"separator": True},
+                {"label": "Back to the bottom of the screen", "enabled": self.is_free(),
+                 "on": lambda e: self.reset_placement()},
+            ]}] if edition.WINDOWS and hasattr(self.layout, "set_free") else []),
             {"label": "Height", "children": heights},
             {"label": "Screen", "children": screens_menu},
             {"label": "Font size", "children": sizes},
@@ -536,7 +794,7 @@ class PoeBar(Gtk.Application):
         # [niche Venus] [frieze over: toggle | links | run | regex | prices | chart] [niche Diana]
         outer = Gtk.Box()
         outer.add_css_class("barroot")
-        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
+        self.barbox = root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
         root.set_margin_start(2)
         root.set_margin_end(2)
         root.set_margin_top(10)

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Windows build: free placement (tray menu *Placement* or settings): the bar becomes a window on top that you move by dragging an empty spot and resize by dragging its edges; it comes back where you left it. *Back to the bottom* puts it back, *Docked* makes it an app bar again. Everything in the bar follows the window's size: the layout steps follow its width, the sections grow and shrink with it, the type follows its height (smallest bar about 750 × 120 px). The same applies to `--layout none`.
 - Windows build (work in progress, branch `windows`): docks as an app bar at the bottom of the game's screen, tray icon, autostart through the registry; built and smoke-tested with a stand-in game window on GitHub Actions
 - AppImage for any x86_64 distribution (tested on Ubuntu 22.04/24.04, Debian 12, Fedora 45, openSUSE Tumbleweed, Alpine 3.24; also without FUSE). Starts in the tray and shows the bar while PoE runs, docked at the bottom of the screen the game is on: layer-shell on Wayland (KDE Plasma, Hyprland, Sway, niri, COSMIC, labwc, Wayfire), a dock window on X11 and GNOME. Tray menu: height, screen, font size, start with login, settings. Links open in the default browser; no KWin, no overlay browser, no trade tool button. Bundles Python, GTK 4 and the Noto Serif fonts with all license texts. Built by `packaging/build-appimage.sh` in a clean Arch root.
 - Font size setting (automatic, small, medium, large) in the settings window

@@ -7,6 +7,8 @@ X11 (X11 sessions, and GNOME through XWayland): a window of type DOCK with
 _NET_WM_STRUT_PARTIAL, placed with python-xlib.
 Windows: an app bar (SHAppBarMessage, see win32.py): Windows keeps the strip
 free like for the taskbar. It is given back while the bar is hidden.
+Windows, free placement (Dock.free): no reserved strip; the bar is a window on
+top that the user moves and resizes, kept at Dock.free_rect (physical pixels).
 
 Call preload() before GTK is imported: gtk4-layer-shell must be loaded before
 libwayland-client.
@@ -63,6 +65,8 @@ class Dock:
         self.ls = layer_shell()
         self.appbar = None
         self.placed = None  # Windows: (x, y, width, height) of the app bar in physical pixels
+        self.free = False       # Windows: moved and resized by the user instead of docked
+        self.free_rect = None   # Windows: (x, y, width, height) of the free bar, physical pixels
         if WINDOWS:
             self.mode = "appbar"
         else:
@@ -96,6 +100,12 @@ class Dock:
             self.height = height
         if monitor is not None:
             self.monitor = monitor
+        if self.free:  # the user's size counts, the content adapts to it
+            self.win.set_size_request(-1, -1)
+            if self.win.get_mapped():
+                self.free_rect = self.current_rect() or self.free_rect  # keep where the user put it
+                self._win_apply()
+            return
         self.win.set_default_size(self._geometry()[2] if self.mode != "layer-shell" else 1, self.height)
         self.win.set_size_request(-1, self.height)
         if self.ls:
@@ -109,6 +119,22 @@ class Dock:
     def close(self):
         if self.appbar:
             self.appbar.remove()
+
+    def set_free(self, on, rect=None):
+        """Switch between docked (app bar) and free placement (Windows)."""
+        self.free = bool(on) and self.mode == "appbar"
+        if rect:
+            self.free_rect = tuple(int(v) for v in rect)
+        elif self.free and not self.free_rect and self.placed:
+            self.free_rect = self.placed  # start where the docked bar was
+        self.apply()
+
+    def current_rect(self):
+        """(x, y, width, height) of the bar window in physical pixels (Windows), or None."""
+        if self.appbar and self.appbar.hwnd:
+            from . import win32
+            return win32.window_rect(self.appbar.hwnd)
+        return None
 
     def _win_apply(self):
         """Register the bar as app bar and place it at the bottom of its screen (physical pixels)."""
@@ -139,7 +165,14 @@ class Dock:
                 return False
             rect = info["rect"]
         self.appbar.attach(hwnd)
-        self.placed = self.appbar.place(rect, round(self.height * scale))
+        if self.free:
+            if not self.free_rect:  # first time free: where the docked bar would be
+                l, t, r, b = rect
+                h = round(self.height * scale)
+                self.free_rect = (l, b - h, r - l, h)
+            self.placed = self.free_rect = self.appbar.place_free(*self.free_rect)
+        else:
+            self.placed = self.appbar.place(rect, round(self.height * scale))
         return False
 
     def _geometry(self):

@@ -236,11 +236,36 @@ SWP_SHOWWINDOW = 0x40
 WM_APPBAR = 0x8000 + 0x50  # WM_APP + 0x50, the bar's callback message (unused: re-applied on a timer)
 
 
+def window_rect(hwnd):
+    """(x, y, width, height) of a window in physical pixels, or None."""
+    r = wt.RECT()
+    if not hwnd or not user32.GetWindowRect(hwnd, ctypes.byref(r)):
+        return None
+    return (r.left, r.top, r.right - r.left, r.bottom - r.top)
+
+
+def clamp_to_screens(x, y, w, h):
+    """Keep a saved rectangle on a screen that exists now (a screen may have been unplugged)."""
+    infos = monitors()
+    if not infos:
+        return (x, y, w, h)
+    for i in infos:
+        l, t, r, b = i["rect"]
+        if l <= x + w // 2 < r and t <= y + h // 2 < b:
+            break
+    else:
+        i = next((m for m in infos if m["primary"]), infos[0])
+        l, t, r, b = i["rect"]
+    w, h = min(w, r - l), min(h, b - t)
+    return (max(l, min(x, r - w)), max(t, min(y, b - h)), w, h)
+
+
 class AppBar:
-    """One window registered as app bar at the bottom of one screen."""
+    """One window registered as app bar at the bottom of one screen, or floating freely."""
 
     def __init__(self):
         self.hwnd = None
+        self.registered = False
 
     def _data(self):
         d = APPBARDATA()
@@ -256,14 +281,25 @@ class AppBar:
         # no taskbar button, no Alt+Tab entry: the tray icon is the way in
         ex = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
         user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
-        d = self._data()
-        d.uCallbackMessage = WM_APPBAR
-        shell32.SHAppBarMessage(ABM_NEW, ctypes.byref(d))
+
+    def register(self):
+        if self.hwnd and not self.registered:
+            d = self._data()
+            d.uCallbackMessage = WM_APPBAR
+            shell32.SHAppBarMessage(ABM_NEW, ctypes.byref(d))
+            self.registered = True
+
+    def unregister(self):
+        """Give the reserved strip back; the window stays where it is."""
+        if self.hwnd and self.registered:
+            shell32.SHAppBarMessage(ABM_REMOVE, ctypes.byref(self._data()))
+            self.registered = False
 
     def place(self, rect, height):
         """Reserve `height` physical pixels at the bottom of the screen `rect` and move the window there."""
         if not self.hwnd:
             return None
+        self.register()
         l, t, r, b = rect
         d = self._data()
         d.uEdge = ABE_BOTTOM
@@ -275,9 +311,18 @@ class AppBar:
         user32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
         return (x, y, w, h)
 
+    def place_free(self, x, y, w, h):
+        """Free placement: no reserved strip, the window on top at (x, y) with this size (physical pixels)."""
+        if not self.hwnd:
+            return None
+        self.unregister()
+        x, y, w, h = clamp_to_screens(x, y, w, h)
+        user32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        return (x, y, w, h)
+
     def remove(self):
         if self.hwnd:
-            shell32.SHAppBarMessage(ABM_REMOVE, ctypes.byref(self._data()))
+            self.unregister()
             self.hwnd = None
 
 

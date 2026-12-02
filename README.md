@@ -47,7 +47,7 @@ It starts in the tray and shows the bar while PoE 1 or PoE 2 runs. In the game, 
 
 ### Windows (test build)
 
-Unpack `PoE-Bar-*-windows-x64.zip` and start `PoE-Bar\PoE-Bar.exe`. It is not signed yet: SmartScreen asks once (*More info → Run anyway*). Like the AppImage it starts in the tray and docks the bar at the bottom of the game's screen as an app bar, the strip Windows keeps free like for the taskbar; run the game **Windowed** and maximized. Settings live in `%APPDATA%\poe-bar`. Built by `packaging/windows/build.sh` on GitHub Actions (`.github/workflows/windows.yml`), which also runs a smoke test with a stand-in game window.
+Unpack `PoE-Bar-*-windows-x64.zip` and start `PoE-Bar\PoE-Bar.exe`. It is not signed yet: SmartScreen asks once (*More info → Run anyway*). Like the AppImage it starts in the tray and docks the bar at the bottom of the game's screen as an app bar, the strip Windows keeps free like for the taskbar; run the game **Windowed** and maximized. To put the bar anywhere, choose *Placement → Free* in the tray menu (or the settings): drag an empty spot to move it, drag its edges to resize it, and everything in it adapts to the new size; *Back to the bottom* resets it. Settings live in `%APPDATA%\poe-bar`. Built by `packaging/windows/build.sh` on GitHub Actions (`.github/workflows/windows.yml`), which also runs a smoke test with a stand-in game window.
 
 ### From source (KDE Plasma 6)
 
