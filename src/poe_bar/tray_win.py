@@ -153,9 +153,30 @@ class Tray:
         return d
 
     def _add(self):
+        """Add the icon. Right after login Explorer may not take it yet: retry every 2 s for a
+        minute (Explorer also announces itself with "TaskbarCreated", see _wndproc)."""
         self.registered = bool(shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self._data())))
-        if not self.registered:
-            self.error = f"Shell_NotifyIcon failed ({ctypes.get_last_error()})"
+        if not self.registered:  # maybe it is there already (Explorer kept it): update it instead
+            self.registered = bool(shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(self._data())))
+        if self.registered:
+            self.error = None
+            print("poe-bar: tray icon added", flush=True)
+            return
+        self.error = f"Shell_NotifyIcon failed ({ctypes.get_last_error()})"
+        print(f"poe-bar: tray icon not added yet: {self.error}", flush=True)
+        if not getattr(self, "_retry", None):
+            from gi.repository import GLib
+            self._tries = 0
+
+            def retry():
+                self._tries += 1
+                if self.hwnd and not self.registered and self._tries <= 30:
+                    self._add()
+                    return not self.registered
+                self._retry = None
+                return False
+
+            self._retry = GLib.timeout_add_seconds(2, retry)
 
     def set_menu(self, menu):
         self.menu = menu

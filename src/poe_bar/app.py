@@ -240,6 +240,8 @@ class PoeBar(Gtk.Application):
             self.tcol.set_visible(False)
             self.pilasters[0].set_visible(False)
         self.apply_tier(force=True)
+        self.fit_type()  # now that the content exists: fit the type to the bar's height
+        self.apply_tier()
         if self.standalone:
             autostart.refresh()
             self.start_tray()
@@ -360,14 +362,20 @@ class PoeBar(Gtk.Application):
         self.tier_key = key
         if not free:
             self.set_tier(name, t, 1.0, 1.0, force)
-            return
+            child = self.win.get_child()
+            if child is None or child.measure(Gtk.Orientation.HORIZONTAL, -1)[0] <= width:
+                return
+            force = False  # docked, but the content is wider than the screen (other fonts, small
+            #                screen): shrink it like a free bar, or the window sticks out at the side
         # free: every section grows and shrinks with the window. The widths are minimums, so
         # they must stay below the window (SLACK), or it could never be made narrower again:
         # measure what the bar really needs and scale down, or take the next smaller tier.
-        goal = width * SLACK
+        goal = width * SLACK if free else width
         names = [n for _w, n, _t in TIERS]
-        for tn, tt in [(n, tt) for _w, n, tt in TIERS][names.index(name):]:
+        for i, (tn, tt) in enumerate([(n, tt) for _w, n, tt in TIERS][names.index(name):]):
             f = max(0.5, goal / NEEDED[tn])
+            if not free:
+                f = min(1.0, f) if i else 1.0 - 0.05  # docked: only ever smaller than designed
             for _ in range(4):
                 scaled = self.set_tier(tn, tt, f, fh, force)
                 force = False
@@ -506,6 +514,15 @@ class PoeBar(Gtk.Application):
             self.barbox.set_margin_top(10)
             self.barbox.set_margin_bottom(9)
         self.set_font_scale(None)
+        # docked: if the type is taller than the strip (other fonts), shrink it until it fits
+        child = self.win.get_child() if self.win is not None else None
+        height = self.layout.settings.get("bar_height") or 160
+        scale = 1.0
+        for _ in range(5):
+            if child is None or child.measure(Gtk.Orientation.VERTICAL, -1)[0] <= height or scale <= 0.6:
+                break
+            scale = max(0.6, scale * max(0.8, height / child.measure(Gtk.Orientation.VERTICAL, -1)[0]))
+            self.set_font_scale(round(scale, 2))
 
     def set_font_scale(self, scale):
         """Multiply every font size of the bar (None: the CSS as written)."""
@@ -705,8 +722,8 @@ class PoeBar(Gtk.Application):
         try:
             self.tray = Tray("poe-bar", "PoE Bar", icon_pixmaps(draw_app_icon), self.tray_menu(),
                              on_activate=self.toggle_show, tooltip=self.tray_status())
-        except GLib.Error as e:
-            print(f"poe-bar: no tray icon: {e.message}")
+        except Exception as e:  # GLib.Error (Linux) or a Windows API failure: the settings stand in
+            print(f"poe-bar: no tray icon: {getattr(e, 'message', None) or e!r}", flush=True)
             self.tray = None
 
         def check():  # no tray on this desktop: the settings window is the way in (and out)
@@ -714,7 +731,8 @@ class PoeBar(Gtk.Application):
                 self.open_settings()
             return False
 
-        GLib.timeout_add_seconds(4, check)
+        # Windows: the tray retries for a minute after login before the settings stand in for it
+        GLib.timeout_add_seconds(62 if edition.WINDOWS else 4, check)
 
     def tray_status(self):
         if self.detected:
