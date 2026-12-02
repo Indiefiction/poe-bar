@@ -244,7 +244,9 @@ class PoeBar(Gtk.Application):
         if hasattr(self.layout, "attach"):
             self.layout.attach(self.win)  # dock backend: layer-shell / X11 dock, before the window shows
         self.fit_type()
-        self.win.set_resizable(self.is_free())
+        # Windows: resizable in every placement. A window GTK may not resize gets its content's
+        # natural size, whatever size the bar asks Windows for (it has no frame either way)
+        self.win.set_resizable(self.is_free() or edition.WINDOWS)
         self.build()
         self.install_free_handles()
         if self.standalone:  # no KWin: no overlay browser to toggle, no trade tool button
@@ -767,7 +769,7 @@ class PoeBar(Gtk.Application):
         if not free:
             self.layout.set_dock_layout(over_taskbar=value != "appbar")
         self.layout.set_free(free, self.config.get("free_rect") if free else None)
-        self.win.set_resizable(free)
+        self.win.set_resizable(free or edition.WINDOWS)
         if free and self.rect_src is None:
             self.rect_src = GLib.timeout_add_seconds(1, self.remember_rect)
         elif not free and self.rect_src is not None:

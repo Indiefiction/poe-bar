@@ -248,7 +248,7 @@ class Dock:
             x = l if self.align == "left" else r - w if self.align == "right" else l + (r - l - w) // 2
             self.placed = self._place_docked(x, t, w, b, h)
             now = self.current_rect()
-            if self.placed and now and now[3] > self.placed[3]:
+            if self.placed and now and self.placed[3] < now[3] <= (b - t) // 2:
                 # GTK keeps the window taller than asked (its content does not fit yet): lift it by
                 # that much, so it never ends below the screen's edge; it goes back once it fits
                 print(f"poe-bar: bar is {now[3]} px high instead of {h}, lifted to stay on the screen",
