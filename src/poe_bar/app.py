@@ -585,6 +585,9 @@ class PoeBar(Gtk.Application):
         if need_w > w or need_h > h:
             print(f"poe-bar: content {need_w} x {need_h} does not fit {w} x {h} yet, fitting again", flush=True)
             self.settle(tries)
+        elif self.layout.name == "dock" and not self.is_free():
+            # it fits now: place it once more, a window that grew while it did not fit shrinks back
+            self.layout.start()
         return False
 
     def fit_type(self):

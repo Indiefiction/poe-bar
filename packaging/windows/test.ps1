@@ -85,6 +85,7 @@ foreach ($s in $r.steps) {
     if ($s.step -like "height=*" -or $s.step -eq "bottom") {
         Check ($y + $h -eq $sb -and $h -eq $s.bar_height_px) "$($s.step): bar on the bottom edge ($($s.rect -join ',') on $($s.screen -join ','))"
         Check ($h -ge 100 -and $h -le 400) "$($s.step): bar height plausible ($h)"
+        Check ($x -ge $sl -and $x + $w -le $sr) "$($s.step): bar within the screen's width ($x..$($x + $w) in $sl..$sr)"
     }
     if ($s.step -like "drag=*") {
         $edge, $dx, $dy = ($s.step -replace '^drag=', '').Split(":")
