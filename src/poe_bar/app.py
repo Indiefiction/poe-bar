@@ -561,13 +561,30 @@ class PoeBar(Gtk.Application):
         self.update_tray()
         return False
 
-    def settle(self):
-        """After a change: new type sizes are in effect now; fit the content and place the bar again."""
+    def settle(self, tries=4):
+        """After a change: fit the content and place the bar again. New type sizes only take effect
+        with the next frame, so a measurement right after a change can be stale: check again a few
+        frames later until the content really fits (else the window is wider or taller than its
+        place and sticks out of the screen)."""
         self.tier_key = None
         self.fit_type()
         self.apply_tier()
         if self.layout.name == "dock":  # (KWin: start() reloads its script, only on real changes)
             self.layout.start()
+        if tries:
+            GLib.timeout_add(300, self.check_fit, tries - 1)
+        return False
+
+    def check_fit(self, tries):
+        child = self.win.get_child()
+        if child is None or not self.win.get_visible():
+            return False
+        w, h = self.bar_size()
+        need_w = child.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+        need_h = child.measure(Gtk.Orientation.VERTICAL, -1)[0]
+        if need_w > w or need_h > h:
+            print(f"poe-bar: content {need_w} x {need_h} does not fit {w} x {h} yet, fitting again", flush=True)
+            self.settle(tries)
         return False
 
     def fit_type(self):
@@ -836,7 +853,7 @@ class PoeBar(Gtk.Application):
         dock = self.layout.dock
         if not dock.screen or not dock.phys_height or not self.win.get_visible():
             return True
-        hwnd, rect = win32.game_window(self.watch_pids)
+        hwnd, rect = win32.game_window([p for p in self.watch_pids if p != os.getpid()])
         if not hwnd:
             return True
         screen = win32.screen_of(hwnd)

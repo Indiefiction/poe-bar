@@ -426,7 +426,9 @@ _frames = {}  # hwnd -> (style, exstyle) before PoE Bar took the frame away
 
 def game_window(pids):
     """(hwnd, (x, y, w, h)) of the largest visible window of these processes, or (None, None)."""
-    wins = [(h, r) for h, r in windows_of(pids) if r[2] - r[0] >= 200 and r[3] - r[1] >= 200]
+    me = int(kernel32.GetCurrentProcessId())
+    pids = [p for p in pids if int(p) != me]  # never the bar's own windows (demo mode)
+    wins = [(h, r) for h, r in windows_of(pids) if r[2] - r[0] >= 200 and r[3] - r[1] >= 200] if pids else []
     if not wins:
         return None, None
     hwnd, r = max(wins, key=lambda w: (w[1][2] - w[1][0]) * (w[1][3] - w[1][1]))
