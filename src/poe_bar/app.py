@@ -102,10 +102,15 @@ FULL_TYPE_HEIGHT = 160  # lower bars use the smaller type (class "short"), so th
 # the type by height / FULL_TYPE_HEIGHT.
 NEEDED = {"wide": 3050, "full": 2480, "compact": 1850, "mini": 1590, "tiny": 1170}
 SLACK = 0.92        # requests stay below the window width, so it can always be made narrower
-EDGE = 7            # px at the window's edges that resize it
+EDGE = 10           # px at the window's edges that resize it
 EDGE_CURSORS = {"NORTH_WEST": "nw-resize", "NORTH": "n-resize", "NORTH_EAST": "ne-resize",
                 "WEST": "w-resize", "EAST": "e-resize",
                 "SOUTH_WEST": "sw-resize", "SOUTH": "s-resize", "SOUTH_EAST": "se-resize"}
+
+
+def json_dumps(obj):
+    import json
+    return json.dumps(obj, default=list)
 
 
 def font_rules(css, scale):
@@ -268,6 +273,9 @@ class PoeBar(Gtk.Application):
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 2, lambda: (self.quit(), False)[1])   # Ctrl+C
         if self.quit_after:
             GLib.timeout_add_seconds(self.quit_after, lambda: (self.quit(), False)[1])
+        self.step_log = []
+        if os.environ.get("POEBAR_SELFTEST_STEPS"):  # tests: change things while the bar runs
+            GLib.timeout_add(3000, self.selftest_step, os.environ["POEBAR_SELFTEST_STEPS"].split(","))
         if os.environ.get("POEBAR_SELFTEST"):
             GLib.timeout_add(int(float(os.environ["POEBAR_SELFTEST"]) * 1000), self.selftest)
 
@@ -297,6 +305,8 @@ class PoeBar(Gtk.Application):
         dock = getattr(self.layout, "dock", None)
         if dock is not None and getattr(dock, "placed", None):
             rep["appbar"] = dock.placed
+        if self.step_log:
+            rep["steps"] = self.step_log
         line = "SELFTEST " + json.dumps(rep, ensure_ascii=False)
         if os.environ.get("POEBAR_SELFTEST_OUT"):  # the Windows build has no console
             with open(os.environ["POEBAR_SELFTEST_OUT"], "w", encoding="utf-8") as f:
@@ -304,6 +314,59 @@ class PoeBar(Gtk.Application):
         if sys.stdout:
             print(line, flush=True)
         self.quit()
+        return False
+
+    def selftest_step(self, steps):
+        """POEBAR_SELFTEST_STEPS, e.g. "height=220,height=136,free,drag=WEST:100:0": one step
+        every 2.5 s; after each, the bar's window and its content go to the report (Windows)."""
+        if not steps:
+            return False
+        step, rest = steps[0], steps[1:]
+        name, _, arg = step.partition("=")
+        info = {"step": step}
+        if name == "height":
+            self.set_bar_height(int(arg))
+        elif name in ("free", "bottom", "appbar"):
+            self.set_placement(name)
+        elif name == "width":
+            self.set_bar_width(int(arg))
+        elif name == "drag":  # EDGE:dx:dy (EDGE "MOVE" moves); the mouse travels there in 0.6 s
+            edge, dx, dy = arg.split(":")
+            dock = getattr(self.layout, "dock", None)
+            info["before"] = dock.current_rect() if dock else None
+            pos, held, n = [0, 0], [True], [0]
+
+            def cursor():
+                return pos[0], pos[1]
+
+            self.start_drag(None, 0, 0, None if edge == "MOVE" else edge, cursor, lambda: held[0])
+
+            def move():
+                n[0] += 1
+                pos[0], pos[1] = int(dx) * n[0] // 40, int(dy) * n[0] // 40
+                if n[0] >= 40:
+                    GLib.timeout_add(300, lambda: held.__setitem__(0, False))  # let go
+                    return False
+                return True
+
+            GLib.timeout_add(15, move)
+
+        def record():
+            dock = getattr(self.layout, "dock", None)
+            c = self.win.get_child()
+            info.update({"rect": dock.current_rect() if dock else None,
+                         "screen": dock.screen if dock else None,
+                         "bar_height_px": dock.phys_height if dock else None,
+                         "bar_size": list(self.bar_size()),
+                         "content_min": [c.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
+                                         c.measure(Gtk.Orientation.VERTICAL, -1)[0]]})
+            self.step_log.append(info)
+            print(f"poe-bar: step {json_dumps(info)}", flush=True)
+            if rest:
+                self.selftest_step(rest)
+            return False
+
+        GLib.timeout_add(2500, record)
         return False
 
     def monitor_size(self):
@@ -483,12 +546,17 @@ class PoeBar(Gtk.Application):
         self.layout.resolve()
         mw, mh = self.monitor_size()
         self.layout.settings["bar_height"] = self.bar_height(mh)
-        if (self.layout.output, self.layout.settings["bar_height"]) != before:
-            self.layout.start()  # main display or bar height changed: reload the placement script
-        if not self.is_free():
-            self.win.set_default_size(mw, self.layout.settings["bar_height"])
+        changed = (self.layout.output, self.layout.settings["bar_height"]) != before
+        # the content first: placed at the new height while it is still taller, the window
+        # would stick out below the screen's edge
         self.fit_type()
         self.apply_tier()
+        if not self.is_free():
+            self.win.set_default_size(self.bar_size()[0], self.layout.settings["bar_height"])
+        if changed:
+            self.layout.start()  # main display or bar height changed: place the bar again
+            # and once more after GTK has laid the smaller content out
+            GLib.timeout_add(200, lambda: (self.layout.start(), False)[1])
         self.update_tray()
         return False
 
@@ -518,7 +586,7 @@ class PoeBar(Gtk.Application):
                 return
             self.barbox.set_margin_top(7)
             self.barbox.set_margin_bottom(6)
-            goal = height - max(3, height * 0.02)
+            goal = height * 0.95  # 5 % room: a fast drag can shrink it that much per refit
             for _ in range(5):
                 self.set_font_scale(round(scale, 2))
                 need = self.win.get_child().measure(Gtk.Orientation.VERTICAL, -1)[0] if self.win.get_child() else 0
@@ -607,7 +675,7 @@ class PoeBar(Gtk.Application):
         if self.win.get_realized():
             self.win.get_surface().connect("layout", self.on_bar_layout)
 
-    def start_drag(self, g, x, y, edge):
+    def start_drag(self, g, x, y, edge, cursor=None, button=None):
         """Move (edge None) or resize the free bar while the mouse button is held.
         Windows: tracked here with the cursor position (win32.Drag), independent of GTK's
         Windows backend. Elsewhere: the compositor's own move and resize."""
@@ -625,7 +693,7 @@ class PoeBar(Gtk.Application):
                 return (round(c.measure(Gtk.Orientation.HORIZONTAL, -1)[0] * scale),
                         round(c.measure(Gtk.Orientation.VERTICAL, -1)[0] * scale))
 
-            drag = win32.Drag(hwnd, edge, min_size)
+            drag = win32.Drag(hwnd, edge, min_size, cursor, button)
             print(f"poe-bar: {'resize ' + edge if edge else 'move'} from {drag.rect}", flush=True)
 
             def step():
@@ -636,6 +704,8 @@ class PoeBar(Gtk.Application):
                 return False
 
             GLib.timeout_add(15, step)
+            return
+        if g is None:
             return
         surf = self.win.get_surface()
         if surf is None or not hasattr(surf, "begin_move"):
@@ -648,12 +718,12 @@ class PoeBar(Gtk.Application):
             surf.begin_move(dev, 1, x, y, t)
 
     def on_bar_layout(self, _surface, _w, _h):
-        """The window got a new size: fit the content (debounced a little, resizing sends many)."""
-        if not self.is_free():
+        """The window got a new size: fit the content. Throttled, not debounced: while a drag
+        sends a new size every few ms, the content must keep up (its minimum size limits how far
+        the window can shrink), so it is refitted at most every 30 ms but never postponed."""
+        if not self.is_free() or self.resize_src:
             return
-        if self.resize_src:
-            GLib.source_remove(self.resize_src)
-        self.resize_src = GLib.timeout_add(40, self.on_bar_resized)
+        self.resize_src = GLib.timeout_add(30, self.on_bar_resized)
 
     def on_bar_resized(self, again=True):
         self.resize_src = None

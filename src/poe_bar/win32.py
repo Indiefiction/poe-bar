@@ -262,17 +262,19 @@ class Drag:
     mouse button is held: call step() every few ms until it returns False. Physical pixels;
     min_size() gives the smallest (width, height) the content allows right now."""
 
-    def __init__(self, hwnd, edge, min_size):
+    def __init__(self, hwnd, edge, min_size, cursor=None, button=None):
+        """cursor / button: where the mouse is and whether it is held (tests simulate a drag)."""
         self.hwnd, self.edge, self.min_size = hwnd, edge or "", min_size
-        self.cx, self.cy = cursor_pos()
+        self.cursor, self.button = cursor or cursor_pos, button or left_button_down
+        self.cx, self.cy = self.cursor()
         self.rect = window_rect(hwnd)
         self.last = self.rect
 
     def step(self):
-        if not self.rect or not left_button_down():
+        if not self.rect or not self.button():
             return False
         x0, y0, w0, h0 = self.rect
-        mx, my = cursor_pos()
+        mx, my = self.cursor()
         dx, dy = mx - self.cx, my - self.cy
         e = self.edge
         if not e:

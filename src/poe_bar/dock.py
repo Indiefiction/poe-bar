@@ -181,12 +181,12 @@ class Dock:
                 self.appbar.keep_on_top()  # the taskbar comes forward now and then
             now = self.current_rect()
             if now and tuple(now) != tuple(self.placed):
-                self.misses = getattr(self, "misses", 0) + 1
-                if self.misses <= 3:  # something keeps it elsewhere: say so, do not fight forever
+                import time
+                t = time.monotonic()
+                self.fixes = [f for f in getattr(self, "fixes", []) if t - f < 30] + [t]
+                if len(self.fixes) <= 3:  # at most three corrections per 30 s: do not fight forever
                     print(f"poe-bar: bar was moved to {now}, docking it again at {self.placed}", flush=True)
                     self._win_apply()
-            else:
-                self.misses = 0
         return True
 
     def set_free(self, on, rect=None):
@@ -246,17 +246,28 @@ class Dock:
             h = round(self.height * scale)
             w = min(r - l, round((r - l) * self.width_pct / 100))
             x = l if self.align == "left" else r - w if self.align == "right" else l + (r - l - w) // 2
-            if self.over_taskbar:
-                self.placed = self.appbar.place_bottom(x, b - h, w, h)
-            else:
-                self.placed = self.appbar.place((x, t, x + w, b), h)
-        self.screen, self.phys_height = tuple(rect), round(self.height * scale)
+            self.placed = self._place_docked(x, t, w, b, h)
+            now = self.current_rect()
+            if self.placed and now and now[3] > self.placed[3]:
+                # GTK keeps the window taller than asked (its content does not fit yet): lift it by
+                # that much, so it never ends below the screen's edge; it goes back once it fits
+                print(f"poe-bar: bar is {now[3]} px high instead of {h}, lifted to stay on the screen",
+                      flush=True)
+                self.placed = self._place_docked(x, t, w, b, now[3])
+        self.screen = tuple(rect)
+        # the game window ends where the bar really starts
+        self.phys_height = self.placed[3] if self.placed and not self.free else round(self.height * scale)
         if self.placed != getattr(self, "_logged", None):
             self._logged = self.placed
             how = "free" if self.free else "on the bottom edge" if self.over_taskbar else "above the taskbar"
             print(f"poe-bar: {how} at {self.placed} on screen {rect}, "
                   f"now {self.current_rect()}", flush=True)
         return False
+
+    def _place_docked(self, x, t, w, b, h):
+        if self.over_taskbar:
+            return self.appbar.place_bottom(x, b - h, w, h)
+        return self.appbar.place((x, t, x + w, b), h)
 
     def _geometry(self):
         """(x, y, width, height) of the target monitor in GDK (logical) pixels."""

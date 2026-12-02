@@ -3,6 +3,8 @@
 # 2. a stand-in game window (PathOfExile_x64.exe in "Path of Exile 2"): detected, bar
 #    shown as app bar on the game's screen, Client.txt found; screenshot
 # 3. demo mode: screenshot of the bar
+# 4. demo mode with steps: bar height up and down (the bar must stay on the screen's
+#    bottom edge), then free placement with simulated drags (the window must follow)
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $exe = Join-Path $root "dist/PoE-Bar/PoE-Bar.exe"
@@ -71,5 +73,32 @@ Check ($r.game_output) "game screen found ($($r.game_output))"
 # 3. demo
 $r = RunBar "3-demo" 14 @("--demo", "poe1") 10
 Check ($r.bar_visible -and $r.detected -eq "poe1") "demo bar shown"
+
+# 4. height changes and drags
+$env:POEBAR_SELFTEST_STEPS = "height=220,height=136,height=200,height=136,free,drag=WEST:100:0,drag=EAST:-120:0,drag=NORTH:0:-40,drag=MOVE:-50:-100,bottom"
+$r = RunBar "4-steps" 34 @("--demo", "poe2") 31
+Remove-Item Env:POEBAR_SELFTEST_STEPS
+Check ($r.steps.Count -eq 10) "all steps ran ($($r.steps.Count) of 10)"
+foreach ($s in $r.steps) {
+    $x, $y, $w, $h = $s.rect
+    $sl, $st, $sr, $sb = $s.screen
+    if ($s.step -like "height=*" -or $s.step -eq "bottom") {
+        Check ($y + $h -eq $sb -and $h -eq $s.bar_height_px) "$($s.step): bar on the bottom edge ($($s.rect -join ',') on $($s.screen -join ','))"
+        Check ($h -ge 100 -and $h -le 400) "$($s.step): bar height plausible ($h)"
+    }
+    if ($s.step -like "drag=*") {
+        $edge, $dx, $dy = ($s.step -replace '^drag=', '').Split(":")
+        $bx, $by, $bw, $bh = $s.before
+        $dx = [int]$dx; $dy = [int]$dy
+        $ex, $ey, $ew, $eh = $bx, $by, $bw, $bh
+        if ($edge -eq "MOVE") { $ex = $bx + $dx; $ey = $by + $dy }
+        if ($edge -like "*EAST*") { $ew = $bw + $dx }
+        if ($edge -like "*WEST*") { $ew = $bw - $dx; $ex = $bx + $dx }
+        if ($edge -like "*SOUTH*") { $eh = $bh + $dy }
+        if ($edge -like "*NORTH*") { $eh = $bh - $dy; $ey = $by + $dy }
+        $ok = ([math]::Abs($x - $ex) -le 2) -and ([math]::Abs($y - $ey) -le 2) -and ([math]::Abs($w - $ew) -le 2) -and ([math]::Abs($h - $eh) -le 2)
+        Check $ok "$($s.step): window $($s.rect -join ',') (expected $ex,$ey,$ew,$eh)"
+    }
+}
 
 if ($fail.Count) { throw "failed: $($fail -join '; ')" }
