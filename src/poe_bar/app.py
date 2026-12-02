@@ -544,31 +544,75 @@ class PoeBar(Gtk.Application):
         motion.connect("leave", lambda *_: set_cursor(None))
         self.win.add_controller(motion)
 
-        def surface_op(g, x, y, edge):
-            surf = self.win.get_surface()
-            if surf is None or not isinstance(surf, Gdk.Toplevel):
-                return
-            g.set_state(Gtk.EventSequenceState.CLAIMED)
-            dev, t = g.get_device(), g.get_current_event_time()
-            if edge:
-                surf.begin_resize(getattr(Gdk.SurfaceEdge, edge), dev, 1, x, y, t)
-            else:
-                surf.begin_move(dev, 1, x, y, t)
+        def on_button(x, y):
+            """Is there a button (link, price card, regex, range, scrollbar) under the pointer?"""
+            w = self.win.pick(x, y, Gtk.PickFlags.DEFAULT)
+            while w is not None and w is not self.win:
+                if isinstance(w, (Gtk.Button, Gtk.Scrollbar, Gtk.DropDown, Gtk.Scale)):
+                    return True
+                w = w.get_parent()
+            return False
 
-        # edges first (capture phase): they win even over a button that reaches the edge
-        rs = Gtk.GestureClick(button=1)
-        rs.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        rs.connect("pressed", lambda g, _n, x, y: self.is_free() and edge_at(x, y)
-                   and surface_op(g, x, y, edge_at(x, y)))
-        self.win.add_controller(rs)
-        # the rest (bubble phase): only presses no button or card took
-        mv = Gtk.GestureClick(button=1)
-        mv.connect("pressed", lambda g, _n, x, y: self.is_free() and not edge_at(x, y)
-                   and surface_op(g, x, y, None))
-        self.win.add_controller(mv)
+        def on_press(g, _n, x, y):
+            if not self.is_free():
+                return
+            edge = edge_at(x, y)
+            if not edge and on_button(x, y):
+                return  # the button keeps its click
+            g.set_state(Gtk.EventSequenceState.CLAIMED)
+            try:
+                self.start_drag(g, x, y, edge)
+            except Exception as e:  # never lose a click to a failed drag
+                print(f"poe-bar: drag failed: {e!r}", flush=True)
+
+        # capture phase: the bar decides before any child sees the press
+        press = Gtk.GestureClick(button=1)
+        press.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        press.connect("pressed", on_press)
+        self.win.add_controller(press)
         self.win.connect("realize", lambda *_: self.win.get_surface().connect("layout", self.on_bar_layout))
         if self.win.get_realized():
             self.win.get_surface().connect("layout", self.on_bar_layout)
+
+    def start_drag(self, g, x, y, edge):
+        """Move (edge None) or resize the free bar while the mouse button is held.
+        Windows: tracked here with the cursor position (win32.Drag), independent of GTK's
+        Windows backend. Elsewhere: the compositor's own move and resize."""
+        dock = getattr(self.layout, "dock", None)
+        hwnd = dock.appbar.hwnd if dock is not None and dock.appbar else None
+        if edition.WINDOWS and hwnd:
+            from . import win32
+            scale = self.win.get_scale_factor() or 1
+            surf = self.win.get_surface()
+            if surf is not None and hasattr(surf, "get_scale"):
+                scale = surf.get_scale() or scale
+
+            def min_size():
+                c = self.win.get_child()
+                return (round(c.measure(Gtk.Orientation.HORIZONTAL, -1)[0] * scale),
+                        round(c.measure(Gtk.Orientation.VERTICAL, -1)[0] * scale))
+
+            drag = win32.Drag(hwnd, edge, min_size)
+            print(f"poe-bar: {'resize ' + edge if edge else 'move'} from {drag.rect}", flush=True)
+
+            def step():
+                if drag.step():
+                    return True
+                print(f"poe-bar: {'resized' if edge else 'moved'} to {win32.window_rect(hwnd)}", flush=True)
+                self.remember_rect(force=True)
+                return False
+
+            GLib.timeout_add(15, step)
+            return
+        surf = self.win.get_surface()
+        if surf is None or not hasattr(surf, "begin_move"):
+            print("poe-bar: this window cannot be moved by the program", flush=True)
+            return
+        dev, t = g.get_device(), g.get_current_event_time()
+        if edge:
+            surf.begin_resize(getattr(Gdk.SurfaceEdge, edge), dev, 1, x, y, t)
+        else:
+            surf.begin_move(dev, 1, x, y, t)
 
     def on_bar_layout(self, _surface, _w, _h):
         """The window got a new size: fit the content (debounced a little, resizing sends many)."""
@@ -596,10 +640,13 @@ class PoeBar(Gtk.Application):
             self.on_bar_resized(again=False)
         return False
 
-    def remember_rect(self):
-        """Windows, free placement: save where the bar is, so it comes back there."""
+    def remember_rect(self, force=False):
+        """Windows, free placement: save where the bar is, so it comes back there.
+        Not in the first seconds after it is shown: Windows may still move it then."""
         dock = getattr(self.layout, "dock", None)
         if not self.is_free() or dock is None or not self.win.get_visible():
+            return True
+        if not force and not dock.settled:
             return True
         rect = dock.current_rect()
         if rect and rect[2] > 0 and list(rect) != self.config.get("free_rect"):

@@ -67,6 +67,8 @@ class Dock:
         self.placed = None  # Windows: (x, y, width, height) of the app bar in physical pixels
         self.free = False       # Windows: moved and resized by the user instead of docked
         self.free_rect = None   # Windows: (x, y, width, height) of the free bar, physical pixels
+        self.settled = False    # Windows: placement done after the bar was shown
+        self.watch_src = None   # Windows: keeps the docked bar where it belongs
         if WINDOWS:
             self.mode = "appbar"
         else:
@@ -77,8 +79,8 @@ class Dock:
             self.appbar = AppBar()
             win.set_decorated(False)
             # the bar's own window exists once it is mapped; the strip is free again while it is hidden
-            win.connect("map", lambda *_: GLib.timeout_add(50, lambda: self._win_apply() and False))
-            win.connect("unmap", lambda *_: self.appbar.remove())
+            win.connect("map", lambda *_: self._on_map())
+            win.connect("unmap", lambda *_: self._on_unmap())
         elif self.ls:
             LS = self.ls
             LS.init_for_window(win)
@@ -120,6 +122,48 @@ class Dock:
         if self.appbar:
             self.appbar.remove()
 
+    def _on_map(self):
+        """Windows may still position a new window after it is shown (and GTK may present it
+        again): place it right away and twice more, then only watch."""
+        from gi.repository import GLib
+        self.settled = False
+        for ms in (50, 400, 1500):
+            GLib.timeout_add(ms, lambda last=(ms == 1500): self._map_step(last))
+
+    def _map_step(self, last):
+        if self.win.get_mapped():
+            self._win_apply()
+            if last:
+                self.settled = True
+                if self.watch_src is None:
+                    from gi.repository import GLib
+                    self.watch_src = GLib.timeout_add_seconds(2, self._watch)
+        return False
+
+    def _on_unmap(self):
+        self.settled = False
+        if self.watch_src is not None:
+            from gi.repository import GLib
+            GLib.source_remove(self.watch_src)
+            self.watch_src = None
+        self.appbar.remove()
+
+    def _watch(self):
+        """Docked: put the bar back if something moved it (free: the user moves it)."""
+        if not self.win.get_mapped():
+            self.watch_src = None
+            return False
+        if not self.free and self.placed:
+            now = self.current_rect()
+            if now and tuple(now) != tuple(self.placed):
+                self.misses = getattr(self, "misses", 0) + 1
+                if self.misses <= 3:  # something keeps it elsewhere: say so, do not fight forever
+                    print(f"poe-bar: bar was moved to {now}, docking it again at {self.placed}", flush=True)
+                    self._win_apply()
+            else:
+                self.misses = 0
+        return True
+
     def set_free(self, on, rect=None):
         """Switch between docked (app bar) and free placement (Windows)."""
         self.free = bool(on) and self.mode == "appbar"
@@ -141,6 +185,7 @@ class Dock:
         from . import win32
         hwnd = win32.own_window(self.win.get_title() or "")
         if not hwnd:
+            print("poe-bar: own window not found, not placed", flush=True)
             return False
         mon = self.monitor
         if mon is None:
@@ -173,6 +218,10 @@ class Dock:
             self.placed = self.free_rect = self.appbar.place_free(*self.free_rect)
         else:
             self.placed = self.appbar.place(rect, round(self.height * scale))
+        if self.placed != getattr(self, "_logged", None):
+            self._logged = self.placed
+            print(f"poe-bar: {'free' if self.free else 'docked'} at {self.placed} on screen {rect}, "
+                  f"now {self.current_rect()}", flush=True)
         return False
 
     def _geometry(self):

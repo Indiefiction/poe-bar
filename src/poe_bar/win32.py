@@ -236,6 +236,65 @@ SWP_SHOWWINDOW = 0x40
 WM_APPBAR = 0x8000 + 0x50  # WM_APP + 0x50, the bar's callback message (unused: re-applied on a timer)
 
 
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+SM_SWAPBUTTON = 23
+SWP_NOZORDER = 0x4
+
+
+def cursor_pos():
+    p = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+def left_button_down():
+    """The primary mouse button is held (the right one when the buttons are swapped)."""
+    vk = 0x02 if user32.GetSystemMetrics(SM_SWAPBUTTON) else 0x01
+    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+class Drag:
+    """Moves (edge None) or resizes (edge "NORTH", "SOUTH_EAST", ...) a window while the
+    mouse button is held: call step() every few ms until it returns False. Physical pixels;
+    min_size() gives the smallest (width, height) the content allows right now."""
+
+    def __init__(self, hwnd, edge, min_size):
+        self.hwnd, self.edge, self.min_size = hwnd, edge or "", min_size
+        self.cx, self.cy = cursor_pos()
+        self.rect = window_rect(hwnd)
+        self.last = self.rect
+
+    def step(self):
+        if not self.rect or not left_button_down():
+            return False
+        x0, y0, w0, h0 = self.rect
+        mx, my = cursor_pos()
+        dx, dy = mx - self.cx, my - self.cy
+        e = self.edge
+        if not e:
+            x, y, w, h = x0 + dx, y0 + dy, w0, h0
+        else:
+            minw, minh = self.min_size()
+            x, y, w, h = x0, y0, w0, h0
+            if "EAST" in e:
+                w = max(minw, w0 + dx)
+            if "WEST" in e:
+                w = max(minw, w0 - dx)
+                x = x0 + w0 - w
+            if "SOUTH" in e:
+                h = max(minh, h0 + dy)
+            if "NORTH" in e:
+                h = max(minh, h0 - dy)
+                y = y0 + h0 - h
+        if (x, y, w, h) != self.last:
+            self.last = (x, y, w, h)
+            user32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE)
+        return True
+
+
 def window_rect(hwnd):
     """(x, y, width, height) of a window in physical pixels, or None."""
     r = wt.RECT()
