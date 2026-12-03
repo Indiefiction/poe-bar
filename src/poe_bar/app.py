@@ -121,6 +121,56 @@ EDGE_CURSORS = {"NORTH_WEST": "nw-resize", "NORTH": "n-resize", "NORTH_EAST": "n
                 "SOUTH_WEST": "sw-resize", "SOUTH": "s-resize", "SOUTH_EAST": "se-resize"}
 
 
+SYMBOLS = {"⟳": "refresh", "⚙": "gear"}
+
+
+class SymbolIcon(Gtk.DrawingArea):
+    """A small refresh arrow or gear, drawn in the button's text colour (no font needed)."""
+
+    def __init__(self, kind):
+        super().__init__()
+        self.kind = kind
+        self.set_content_width(12)
+        self.set_content_height(12)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_halign(Gtk.Align.CENTER)
+        self.set_draw_func(self.draw)
+
+    def draw(self, _area, cr, w, h):
+        import math
+        c = self.get_color() if hasattr(self, "get_color") else None
+        cr.set_source_rgba(c.red, c.green, c.blue, c.alpha) if c else cr.set_source_rgb(0.68, 0.70, 0.73)
+        s = min(w, h)
+        cx, cy, r = w / 2, h / 2, s * 0.36
+        cr.set_line_width(max(1.2, s * 0.13))
+        if self.kind == "refresh":
+            a0, a1 = math.radians(-60), math.radians(250)
+            cr.arc(cx, cy, r, a0, a1)
+            cr.stroke()
+            # arrowhead at the open end, pointing along the arc
+            ex, ey = cx + r * math.cos(a1), cy + r * math.sin(a1)
+            tx, ty = -math.sin(a1), math.cos(a1)
+            k = s * 0.26
+            cr.move_to(ex + tx * k, ey + ty * k)
+            cr.line_to(ex - ty * k * 0.9, ey + tx * k * 0.9)
+            cr.line_to(ex - tx * k * 0.2 + ty * k * 0.9, ey - ty * k * 0.2 - tx * k * 0.9)
+            cr.close_path()
+            cr.fill()
+        else:  # gear: eight teeth around a ring
+            teeth, ro, ri = 8, s * 0.48, s * 0.34
+            for i in range(teeth * 2):
+                a = math.pi * i / teeth
+                rr = ro if i % 2 == 0 else ri
+                for da in (-0.17, 0.17):
+                    x, y = cx + rr * math.cos(a + da), cy + rr * math.sin(a + da)
+                    cr.line_to(x, y)
+            cr.close_path()
+            cr.new_sub_path()
+            cr.arc_negative(cx, cy, s * 0.15, 2 * math.pi, 0)
+            cr.set_fill_rule(1)  # cairo.FILL_RULE_EVEN_ODD: the hole stays open
+            cr.fill()
+
+
 def json_dumps(obj):
     import json
     return json.dumps(obj, default=list)
@@ -1270,7 +1320,10 @@ class PoeBar(Gtk.Application):
 
     @staticmethod
     def small_button(label, tip, cb):
-        b = Gtk.Button(label=label)
+        b = Gtk.Button()
+        # refresh and settings are drawn: the bundled Noto Serif has neither symbol, and on
+        # Windows the font fallback does not find them either (empty boxes)
+        b.set_child(SymbolIcon(SYMBOLS[label]) if label in SYMBOLS else Gtk.Label(label=label))
         b.add_css_class("range")
         b.set_tooltip_text(tip)
         b.connect("clicked", cb)
