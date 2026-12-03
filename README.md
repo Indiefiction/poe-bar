@@ -10,13 +10,13 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 
 ## Features
 
-- **Links for the running game:** Trade (current league), poe.ninja, poedb / poe2db, poe.re / poe2.re, FilterBlade, Craft of Exile, bug forum, Timeless and Cluster Jewel calculators, plus your own
+- **Links for the running game:** Trade (current league), poe.ninja, poedb / poe2db, poe.re / poe2.re, FilterBlade, Craft of Exile, a wealth tracker (Wealthy Exile for PoE 1, Exiled Wealth for PoE 2), bug forum, Timeless and Cluster Jewel calculators, plus your own
 - **Overlay browser:** a separate Firefox profile placed exactly over the game window; `Meta+Shift+B` shows or hides it
 - **Run panel:** reads the game's own `logs/Client.txt` (read only): current area and area level, a run timer that pauses in town and hideout, deaths, maps and average time per session, and links to the wiki, the PoE 1 leveling route or the Labyrinth layout depending on where you are
 - **Zone guide (second layer):** in the campaign the bar switches to a guide for the zone you are in, for PoE 1 and PoE 2: the fastest route with compass directions, the next zone, rewards (uncut gems, currency, books, permanent buffs, trials, crafting recipes, PoE 1 quest gems for your class), bosses, area level against the recommended level, and a speedrun timer with splits per act and best times. Data from [Exile UI](https://github.com/Lailloken/Exile-UI) (MIT). Back to links and prices with *Market*, to the guide with *Guide ▸*.
 - **Trade tool button:** starts Awakened PoE Trade or Exiled Exchange 2 so that their overlay lets clicks through and their web links open in the overlay browser
 - **Regex clipboard:** up to nine searches per game; click copies, right-click edits; warns above 250 characters
-- **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; price history over 7 / 14 / 30 days or the league
+- **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; *Chart ▸* or a click on a price card opens the chart layer: price history over 7 / 14 / 30 days or the league, low and high, all currencies to switch between
 - **Window layout:** game on top, bar below, browser over the game, always on the main display
 - **Settings (gear button or `--settings`):** bar height with live resizing of the game window, monitor, font size, animations, browser
 - **Any resolution:** five layouts from 1366 px wide to ultrawide and 4K; re-arranges itself when the resolution changes

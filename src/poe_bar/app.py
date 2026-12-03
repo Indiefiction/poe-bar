@@ -53,6 +53,8 @@ LINKS = {
         ("poe.re", "https://poe.re/", "Regex generator (maps, vendors, stash)"),
         ("FilterBlade", "https://www.filterblade.xyz/?game=Poe1", "Loot filter editor"),
         ("Craft of Exile", "https://www.craftofexile.com/?game=poe1", "Crafting simulator"),
+        ("Wealthy Exile", "https://wealthyexile.com/stash",
+         "Wealth tracker: your stash's worth over time (log in with your PoE account)"),
         ("Bug Forum", "https://www.pathofexile.com/forum/view-forum/bug-reports", "Bug Reports (PoE 1)"),
         ("Cluster-Calc", "https://theodorejbieber.github.io/PoEClusterJewelCalculator/", "Cluster jewel notable calculator"),
         ("Timeless-Calc", "https://vilsol.github.io/timeless-jewels/tree", "Timeless jewel calculator (Vilsol)"),
@@ -64,6 +66,9 @@ LINKS = {
         ("poe2.re", "https://poe2.re/", "Regex generator (waystones, vendors, stash)"),
         ("FilterBlade", "https://www.filterblade.xyz/?game=Poe2", "Loot filter editor"),
         ("Craft of Exile", "https://www.craftofexile.com/?game=poe2", "Crafting simulator"),
+        ("Exiled Wealth", "https://exiledwealth.com/",
+         "Wealth tracker for PoE 2: your stash's worth (PoE login and a small Windows scanner;\n"
+         "PoE 2 has no stash API yet)"),
         ("Bug Forum", "https://www.pathofexile.com/forum/view-forum/2214", "Bug Reports (PoE 2)"),
         ("Timeless-Calc", "https://vilsol.github.io/timeless-jewels/tree", "Timeless jewel calculator (Vilsol)"),
     ],
@@ -538,12 +543,31 @@ class PoeBar(Gtk.Application):
         if tier_changed or force:
             self.render_game()
         else:  # same tier, other size: resize the price cards in place
-            child = self.rates_box.get_first_child()
-            while child:
-                if isinstance(child, Gtk.Button):
-                    child.set_size_request(self.rate_card_w, -1)
-                child = child.get_next_sibling()
+            self.fit_cards()
         return total
+
+    def fit_cards(self):
+        """Price cards exactly side by side in the scroller. A card whose content needs more than
+        the computed width (long values, "+140.6 %") would push the last column out of sight:
+        then show one column fewer, with wider cards."""
+        cards = []
+        child = self.rates_box.get_first_child()
+        while child:
+            if isinstance(child, Gtk.Button):
+                cards.append(child)
+            child = child.get_next_sibling()
+        room = self.rates_scroll.get_size_request()[0]
+        w, cols = self.rate_card_w, self.rate_cols
+        for c in cards:
+            c.set_size_request(w, -1)
+        need = max((c.measure(Gtk.Orientation.HORIZONTAL, -1)[0] for c in cards), default=0)
+        while need > w and cols > 1:
+            cols -= 1
+            w = (room - 4 * (cols - 1)) // cols
+        if w != self.rate_card_w:
+            self.rate_card_w = w
+            for c in cards:
+                c.set_size_request(w, -1)
 
     def watch_monitors(self):
         """React to resolution changes and to a different main display."""
@@ -2145,6 +2169,7 @@ class PoeBar(Gtk.Application):
         for idx, s in enumerate(series):
             self.rates_box.attach(self.rate_widget(s), idx // RATE_ROWS, idx % RATE_ROWS, 1, 1)
             self.clist.append(self.chart_row(s))
+        self.fit_cards()
         sel = series[ids.index(self.selected_id)]
         self.chart.set_series(sel)
         if not sel.get("history"):
