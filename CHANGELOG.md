@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Customizable bar: every part of every layer is a module (links, game log, regex, buttons, currency card, price cards, chart, the guide's columns). *Customize the bar…* (settings or tray) lists the layers from left to right: drag a part to another place, into another layer or to Hidden, or use ◀ ▶ and its layer menu; each part's width can be set from 50 to 200 % of the automatic width; the statues can be switched off. Changes apply at once and are saved. The parts that lead back to the other layers and to the settings stay in their layer.
+- The price cards are only in the chart layer now (by default); the main layer has the links, the game log, the regex clipboard and the buttons.
 - Links: Wealthy Exile (wealth tracker) for PoE 1; for PoE 2, which has no stash API yet, Exiled Wealth (PoE login and a small Windows scanner)
 - Chart layer: the price history moved out of the market layer into a layer of its own (*Chart ▸* in the market layer, or click a price card): the selected currency with its value, 7-day change and low/high in the shown range, a list of all currencies to switch between, a large chart with 7 d / 14 d / 30 d / All. The market layer gives the chart's room to the price cards, which now fill whole columns. The zone guide does not take over while the chart layer is open.
 - Windows: the bar now lies on the screen's bottom edge, over the taskbar (*Placement → Bottom edge*, the default). As an app bar Windows always kept it above the taskbar, which left a gap at the bottom once the game hid the taskbar; *Above the taskbar* keeps that behaviour.

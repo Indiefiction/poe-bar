@@ -73,6 +73,8 @@ Check ($r.game_output) "game screen found ($($r.game_output))"
 # 3. demo
 $r = RunBar "3-demo" 14 @("--demo", "poe1") 10
 Check ($r.bar_visible -and $r.detected -eq "poe1") "demo bar shown"
+Check (($r.layers.chart -contains "rates") -and -not ($r.layers.market -contains "rates")) "price cards only in the chart layer ($($r.layers.chart -join ','))"
+Check (($r.layers.market -contains "mnav") -and ($r.layers.market -contains "links")) "main layer: links and buttons ($($r.layers.market -join ','))"
 
 # 4. height changes and drags
 $env:POEBAR_SELFTEST_STEPS = "height=220,height=136,height=200,height=136,free,drag=WEST:100:0,drag=EAST:-120:0,drag=NORTH:0:-40,drag=MOVE:-50:-100,bottom"

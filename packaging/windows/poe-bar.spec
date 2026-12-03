@@ -16,7 +16,7 @@ a = Analysis(
     [os.path.join(ROOT, "packaging", "windows", "poe-bar-windows.py")],
     pathex=[os.path.join(ROOT, "src")],
     datas=datas,
-    hiddenimports=["poe_bar.win32", "poe_bar.tray_win", "cairo", "gi.repository.PangoCairo",
+    hiddenimports=["poe_bar.win32", "poe_bar.tray_win", "poe_bar.customize", "poe_bar.settings", "cairo", "gi.repository.PangoCairo",
                    "gi.repository.Graphene", "gi.repository.GdkPixbuf"],
     hooksconfig={"gi": {"module-versions": {"Gtk": "4.0", "Gdk": "4.0"},
                         "icons": ["Adwaita"], "themes": ["Adwaita"], "languages": ["en_US"]}},

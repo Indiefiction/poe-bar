@@ -17,6 +17,7 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 - **Trade tool button:** starts Awakened PoE Trade or Exiled Exchange 2 so that their overlay lets clicks through and their web links open in the overlay browser
 - **Regex clipboard:** up to nine searches per game; click copies, right-click edits; warns above 250 characters
 - **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; *Chart ▸* or a click on a price card opens the chart layer: price history over 7 / 14 / 30 days or the league, low and high, all currencies to switch between
+- **Customizable:** *Customize the bar…* (settings or tray) moves, hides and resizes every part of the bar and its layers (main, chart, guide) by drag and drop
 - **Window layout:** game on top, bar below, browser over the game, always on the main display
 - **Settings (gear button or `--settings`):** bar height with live resizing of the game window, monitor, font size, animations, browser
 - **Any resolution:** five layouts from 1366 px wide to ultrawide and 4K; re-arranges itself when the resolution changes

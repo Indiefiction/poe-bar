@@ -83,29 +83,61 @@ LINKS = {
 TIERS = (
     # min width, name, sizes in px. Market layer: "rates" holds rate_cols price cards
     # side by side, "ctl" the column with the chart button, status and refresh; the
-    # links take what is left. Chart layer: "c_info" (the currency's card), "c_list"
-    # (all currencies to pick from; 0: hidden), the chart takes what is left.
+    # links take what is left. Chart layer: "c_info" (the currency's card), "c_chart" and
+    # "g_now" the least the flexible chart and guide column get. Every module is described
+    # in MODULES; the user may move them to other layers, hide them and resize them.
     (3200, "wide", {"toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 920, "rate_cols": 5,
                     "ctl": 96, "regex_on": True, "niches": True, "compact": False,
                     "g_zone": 300, "g_next": 560, "g_info": 480, "g_speed": 300,
+                    "c_chart": 220, "g_now": 220,
                     "c_info": 320, "c_list": 380}),                                        # needs ~3050
     (2480, "full", {"toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 740, "rate_cols": 4,
                     "ctl": 90, "regex_on": True, "niches": True, "compact": False,
                     "g_zone": 250, "g_next": 400, "g_info": 370, "g_speed": 240,
+                    "c_chart": 180, "g_now": 200,
                     "c_info": 260, "c_list": 300}),                                        # needs ~2480
     (1880, "compact", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
                        "ctl": 84, "regex_on": True, "niches": True, "compact": True,
                        "g_zone": 200, "g_next": 0, "g_info": 330, "g_speed": 210,
-                       "c_info": 220, "c_list": 250}),                                     # needs ~1850
+                       "c_chart": 140, "g_now": 160,
+                    "c_info": 220, "c_list": 250}),                                     # needs ~1850
     (1600, "mini", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
                     "ctl": 84, "regex_on": True, "niches": False, "compact": True,
                     "g_zone": 200, "g_next": 0, "g_info": 300, "g_speed": 200,
+                    "c_chart": 140, "g_now": 150,
                     "c_info": 210, "c_list": 230}),                                        # needs ~1590
     (0, "tiny", {"toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 340, "rate_cols": 2,
                  "ctl": 84, "regex_on": False, "niches": False, "compact": True,
                  "g_zone": 180, "g_next": 0, "g_info": 0, "g_speed": 180,
-                 "c_info": 190, "c_list": 0}),                                             # needs ~1170
+                 "c_chart": 120, "g_now": 130,
+                    "c_info": 190, "c_list": 0}),                                             # needs ~1170
 )
+# The bar's modules: every section of every layer. The user arranges them (Customize window):
+# order, layer, hidden or shown, size. "width" is the tier key of the module's width; "flex"
+# modules also take the room left over; a "locked" module stays in its layer and cannot be
+# hidden, so every layer keeps a way to the others and to the settings; "pc" ones only exist
+# in the PC edition.
+MODULES = {
+    "tools": {"name": "Browser / Trade tool", "width": "toggle", "pc": True},
+    "links": {"name": "Links", "width": "links", "flex": True},
+    "run": {"name": "Game log: area, run timer, deaths", "width": "run"},
+    "regex": {"name": "Regex clipboard", "width": "regex"},
+    "mnav": {"name": "Buttons: chart, refresh, settings", "width": "ctl", "locked": "market"},
+    "cinfo": {"name": "Currency card", "width": "c_info", "locked": "chart"},
+    "rates": {"name": "Price cards", "width": "rates"},
+    "chart": {"name": "Price chart", "width": "c_chart", "flex": True},
+    "gzone": {"name": "Guide: zone card", "width": "g_zone", "locked": "guide"},
+    "gnow": {"name": "Guide: now", "width": "g_now", "flex": True},
+    "gnext": {"name": "Guide: next zone", "width": "g_next"},
+    "ginfo": {"name": "Guide: zone facts", "width": "g_info"},
+    "gspeed": {"name": "Guide: speedrun", "width": "g_speed"},
+}
+LAYERS = (("market", "Main"), ("chart", "Chart"), ("guide", "Guide"))
+DEFAULT_LAYOUT = {"market": ["tools", "links", "run", "regex", "mnav"],
+                  "chart": ["cinfo", "rates", "chart"],
+                  "guide": ["gzone", "gnow", "gnext", "ginfo", "gspeed"]}
+SIZE_MIN, SIZE_MAX = 0.5, 2.0  # the user's size factor per module
+NO_STRETCH = ("mnav", "rates")  # never take a layer's spare room (see apply_layout)
 LAB_LAYOUT = "https://www.poelab.com/"                            # PoE 1 daily Labyrinth layouts
 RATE_ROWS = 3
 FULL_TYPE_HEIGHT = 160  # lower bars use the smaller type (class "short"), so three rate rows still fit
@@ -322,9 +354,6 @@ class PoeBar(Gtk.Application):
         self.win.set_resizable(self.is_free() or edition.WINDOWS)
         self.build()
         self.install_free_handles()
-        if self.standalone:  # no KWin: no overlay browser to toggle, no trade tool button
-            self.tcol.set_visible(False)
-            self.pilasters[0].set_visible(False)
         self.apply_tier(force=True)
         self.fit_type()  # now that the content exists: fit the type to the bar's height
         self.apply_tier()
@@ -367,7 +396,9 @@ class PoeBar(Gtk.Application):
                "bar_size": (self.win.get_width(), self.win.get_height()),
                "bar_height": self.layout.settings.get("bar_height"), "tier": self.tier,
                "type": [c for c in ("short", "large", "compact") if self.win.has_css_class(c)],
-               "trade_column": self.tcol.get_visible(),
+               "trade_column": self.tcol.get_parent() is not None,
+               "layers": {k: [m for m in v if self.modules[m].get_parent() is not None]
+                          for k, v in self.bar_layout().items()},
                "tray": bool(self.tray and self.tray.registered),
                "fonts_bundled": os.path.isdir(fonts.FONT_DIR), "fonts_registered": fonts.REGISTERED,
                "log": getattr(self.follower, "path", None)}
@@ -504,6 +535,16 @@ class PoeBar(Gtk.Application):
         self.settings_win.connect("close-request", lambda *_: setattr(self, "settings_win", None) or False)
         self.settings_win.present()
 
+    def open_customize(self, *_):
+        """The Customize window: arrange, hide and resize the bar's modules."""
+        if getattr(self, "customize_win", None) is not None:
+            self.customize_win.present()
+            return
+        from .customize import CustomizeWindow
+        self.customize_win = CustomizeWindow(self)
+        self.customize_win.connect("close-request", lambda *_: setattr(self, "customize_win", None) or False)
+        self.customize_win.present()
+
     def apply_tier(self, force=False):
         """Fit the sections to the width of the main display, or of the bar itself when it is free."""
         width, height = self.bar_size()
@@ -555,36 +596,30 @@ class PoeBar(Gtk.Application):
             widget.set_size_request(v, -1)
             return v
 
-        req(self.tog, t["toggle"])
-        # AppImage: the room of the browser/trade-tool column (plus its pilaster) goes to the links
-        req(self.links, t["links"] + (t["toggle"] + 12 + 14 if self.standalone else 0))
-        run_on = bool(self.config.get("game_log", True))
-        self.runbox.set_visible(run_on)
-        self.pilasters[2].set_visible(run_on)
-        req(self.runbox, t["run"])
-        self.rbox.set_visible(t["regex_on"])
-        self.pilasters[3].set_visible(t["regex_on"])
-        if t["regex_on"]:
-            req(self.rbox, t["regex"])
-        # guide layer: zone card and speedrun fixed, "next" and "zone" only where they fit
-        self.gzone.set_size_request(round(t["g_zone"] * f), -1)
-        self.gspeed.set_size_request(round(t["g_speed"] * f), -1)
-        for col, pil, w in ((self.g_next, self.gpilasters[2], t["g_next"]), (self.g_info, self.gpilasters[3], t["g_info"])):
-            col.set_visible(w > 0)
-            pil.set_visible(w > 0)
-            if w:
-                col.set_size_request(round(w * f), -1)
-        rates = req(self.rates_scroll, t["rates"])
-        req(self.mctl, t["ctl"])
-        # chart layer: the currency card and the list fixed, the chart takes the rest
-        self.cinfo.set_size_request(round(t["c_info"] * f), -1)
-        self.clist_scroll.set_visible(t["c_list"] > 0)
-        self.cpilasters[1].set_visible(t["c_list"] > 0)
-        if t["c_list"]:
-            self.clist_scroll.set_size_request(round(t["c_list"] * f), -1)
+        lay = self.bar_layout()
+        shown = {mid for ids in lay.values() for mid in ids if self.available(mid, t)}
+        sums = {}
+        for layer, ids in lay.items():
+            sums[layer] = 0
+            for mid in ids:
+                if mid not in shown:
+                    continue
+                wkey = MODULES[mid]["width"]
+                base = t.get(wkey, 0)
+                if mid == "links" and "tools" not in shown:
+                    base += t["toggle"] + 26  # the browser/trade-tool column's room goes to the links
+                v = max(0, round(base * f * self.module_size(mid)))
+                self.modules[mid].set_size_request(v, -1)
+                sums[layer] += v
+        total = max(sums.values(), default=0)
+        rates = self.rates_scroll.get_size_request()[0]
         self.rate_card_w = max(60, (rates - 4 * (t["rate_cols"] - 1)) // t["rate_cols"])
+        structure = (repr(lay), tuple(sorted(shown)))
+        if structure != self.structure:
+            self.structure = structure
+            self.apply_layout(lay, shown)
         for n in (self.statue_l, self.statue_r):
-            n.set_visible(t["niches"])
+            n.set_visible(t["niches"] and bool(self.config.get("statues", True)))
             n.set_size_request(round(n.WIDTH * min(f, fh)) if free else n.WIDTH, -1)
         if t["compact"]:
             self.win.add_css_class("compact")
@@ -595,6 +630,113 @@ class PoeBar(Gtk.Application):
         else:  # same tier, other size: resize the price cards in place
             self.fit_cards()
         return total
+
+    # --- the bar's modules (MODULES): arranged by the user, see customize.py
+    def bar_layout(self):
+        """{layer: [module ids, left to right]} from config "layout", repaired: every module at
+        most once, locked ones in their layer (added if missing), PC-only ones only there."""
+        raw = self.config.get("layout")
+        raw = raw if isinstance(raw, dict) else {}
+        out, seen = {}, set()
+        for layer, _label in LAYERS:
+            ids = raw.get(layer, DEFAULT_LAYOUT[layer]) if raw else DEFAULT_LAYOUT[layer]
+            out[layer] = []
+            for mid in ids if isinstance(ids, list) else []:
+                m = MODULES.get(mid)
+                if m is None or mid in seen or (m.get("locked") and m["locked"] != layer):
+                    continue
+                if m.get("pc") and self.standalone:
+                    continue
+                seen.add(mid)
+                out[layer].append(mid)
+        for mid, m in MODULES.items():
+            if m.get("locked") and mid not in seen:
+                out[m["locked"]].append(mid)
+        return out
+
+    def hidden_modules(self):
+        lay = self.bar_layout()
+        placed = {mid for ids in lay.values() for mid in ids}
+        return [mid for mid, m in MODULES.items()
+                if mid not in placed and not (m.get("pc") and self.standalone)]
+
+    def module_size(self, mid):
+        try:
+            v = float((self.config.get("module_size") or {}).get(mid, 1.0))
+        except (TypeError, ValueError):
+            v = 1.0
+        return max(SIZE_MIN, min(SIZE_MAX, v))
+
+    def available(self, mid, t):
+        """Shown at this size and with these settings (the user's layout decides the rest)."""
+        if mid == "tools":
+            return not self.standalone
+        if mid == "run":
+            return bool(self.config.get("game_log", True))
+        if mid == "regex":
+            return bool(t["regex_on"])
+        if mid in ("gnext", "ginfo"):
+            return t["g_next" if mid == "gnext" else "g_info"] > 0
+        return True
+
+    def layer_of(self, *mids):
+        """The layer the first of these modules is in (None: all hidden)."""
+        lay = self.bar_layout()
+        for mid in mids:
+            for layer, ids in lay.items():
+                if mid in ids:
+                    return layer
+        return None
+
+    def apply_layout(self, lay, shown):
+        """Put the modules into their layers, a pilaster between neighbours."""
+        for box in self.layer_boxes.values():
+            child = box.get_first_child()
+            while child:
+                nxt = child.get_next_sibling()
+                box.remove(child)
+                child = nxt
+        for w in self.modules.values():  # (a hidden module may still sit somewhere)
+            parent = w.get_parent()
+            if parent is not None:
+                parent.remove(w)
+        used = 0
+        for layer, ids in lay.items():
+            box = self.layer_boxes[layer]
+            first = True
+            # a layer without a stretching module: its last content module takes the rest (not
+            # the button column, nor the price cards, which would show a cut-off column)
+            visible = [m for m in ids if m in shown]
+            stretch = None if any(MODULES[m].get("flex") for m in visible) else \
+                next((m for m in reversed(visible) if m not in NO_STRETCH), None)
+            for mid in visible:
+                if not MODULES[mid].get("flex") and mid not in NO_STRETCH:
+                    self.modules[mid].set_hexpand(mid == stretch)
+            for mid in ids:
+                if mid not in shown:
+                    continue
+                if not first:
+                    if used == len(self.pilaster_pool):
+                        self.pilaster_pool.append(Pilaster())
+                    box.append(self.pilaster_pool[used])
+                    used += 1
+                box.append(self.modules[mid])
+                first = False
+        self.frieze.pilasters = self.pilaster_pool[:used]
+        self.frieze.queue_draw()
+
+    def set_bar_layout(self, lay, sizes=None, statues=None):
+        """From the Customize window: the new arrangement, applied at once and saved."""
+        self.config["layout"] = {k: list(v) for k, v in lay.items()}
+        if sizes is not None:
+            self.config["module_size"] = {k: round(float(v), 2) for k, v in sizes.items()
+                                          if abs(float(v) - 1.0) > 0.001}
+        if statues is not None:
+            self.config["statues"] = bool(statues)
+        self.save_config()
+        self.tier_key = None
+        self.apply_tier(force=True)
+        self.settle()
 
     def fit_cards(self):
         """Price cards exactly side by side in the scroller. A card whose content needs more than
@@ -1092,6 +1234,7 @@ class PoeBar(Gtk.Application):
             {"label": "Start with login", "check": True, "state": autostart.enabled(),
              "enabled": bool(autostart.program_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
             {"separator": True},
+            {"label": "Customize the bar…", "on": lambda e: self.open_customize()},
             {"label": "Settings…", "on": lambda e: self.open_settings()},
             {"label": "Quit", "on": lambda e: self.quit()},
         ]
@@ -1157,7 +1300,7 @@ class PoeBar(Gtk.Application):
         return False
 
     def build(self):
-        # [niche Venus] [frieze over: toggle | links | run | regex | prices | chart] [niche Diana]
+        # [niche Venus] [frieze over: the shown layer's modules, pilasters between them] [niche Diana]
         outer = Gtk.Box()
         outer.add_css_class("barroot")
         self.barbox = root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
@@ -1167,10 +1310,8 @@ class PoeBar(Gtk.Application):
         root.set_margin_bottom(9)
         self.statue_l = Niche("venus.png")
         self.statue_r = Niche("diane.png")
-        self.pilasters = [Pilaster() for _ in range(5)]   # market layer
-        self.gpilasters = [Pilaster() for _ in range(4)]  # guide layer
-        self.cpilasters = [Pilaster() for _ in range(2)]  # chart layer
-        self.frieze = Frieze(self.pilasters + self.gpilasters + self.cpilasters)
+        self.pilaster_pool = []  # pilasters between modules, made as the layout needs them
+        self.frieze = Frieze([])
         center = Gtk.Overlay()
         center.set_hexpand(True)
         center.set_child(root)
@@ -1194,24 +1335,21 @@ class PoeBar(Gtk.Application):
         self.tcol = tcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         tcol.append(tog)
         tcol.append(trade)
-        root.append(tcol)
-        root.append(self.pilasters[0])
 
         # three layers in the same place, they cross-fade: "market" (links, run panel, regex,
         # prices), "guide" (the zone guide of the campaign) and "chart" (price history)
         self.layers = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=220)
         self.layers.set_hexpand(True)
         market = Gtk.Box(spacing=7)
-        self.layers.add_named(market, "market")
-        self.layers.add_named(self.build_guide(), "guide")
-        self.layers.add_named(self.build_chart(), "chart")
+        self.layer_boxes = {"market": market, "guide": self.build_guide(), "chart": self.build_chart()}
+        for name, box in self.layer_boxes.items():
+            self.layers.add_named(box, name)
         root.append(self.layers)
 
         # link grid (takes the room the other sections leave)
         self.links = Gtk.Grid(row_spacing=8, column_spacing=8, row_homogeneous=True, column_homogeneous=True)
         self.links.set_hexpand(True)
         market.append(self.links)
-        market.append(self.pilasters[1])
 
         # run panel: area, run timer, deaths, session, links for the area (from the game's Client.txt)
         self.runbox = rb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
@@ -1242,7 +1380,6 @@ class PoeBar(Gtk.Application):
         for w in (top, mid, self.run_info, self.run_actions):
             rb.append(w)
         market.append(rb)
-        market.append(self.pilasters[2])
 
         # regex clipboard (narrow: header with "+", up to nine entries)
         self.rbox = rbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -1264,7 +1401,6 @@ class PoeBar(Gtk.Application):
         rbox.append(head)
         rbox.append(self.regex_grid)
         market.append(rbox)
-        market.append(self.pilasters[3])
 
         # rates column
         # all currencies: a grid of RATE_ROWS rows that scrolls sideways (wheel scrolls too)
@@ -1286,7 +1422,6 @@ class PoeBar(Gtk.Application):
         wheel.connect("scroll", on_wheel)
         sc.add_controller(wheel)
         market.append(sc)
-        market.append(self.pilasters[4])
 
         # control column: the chart layer's button, when the rates are from, refresh, settings
         self.mctl = ctl = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -1298,7 +1433,7 @@ class PoeBar(Gtk.Application):
         chart_btn.add_css_class("v1")
         chart_btn.set_vexpand(True)
         chart_btn.set_tooltip_text("Price history of the selected currency (or click a price card)")
-        chart_btn.connect("clicked", lambda *_: self.show_layer("chart"))
+        chart_btn.connect("clicked", lambda *_: self.show_layer(self.layer_of("chart", "rates") or "chart"))
         ctl.append(chart_btn)
         self.status = Gtk.Label(label="", xalign=0.5, justify=Gtk.Justification.CENTER)
         self.status.set_wrap(True)
@@ -1314,6 +1449,12 @@ class PoeBar(Gtk.Application):
                                       self.open_settings))
         ctl.append(brow)
         market.append(ctl)
+        # every module by name; apply_layout() puts them into their layers
+        self.modules = {"tools": tcol, "links": self.links, "run": rb, "regex": rbox, "mnav": ctl,
+                        "cinfo": self.cinfo, "rates": sc, "chart": self.chartbox,
+                        "gzone": self.gzone, "gnow": self.g_now, "gnext": self.g_next,
+                        "ginfo": self.g_info, "gspeed": self.gspeed}
+        self.structure = None
         self.animated = [self.statue_l, self.statue_r, self.frieze]
         for n in (self.statue_l, self.statue_r):
             n.kick = self.kick_anim
@@ -1330,7 +1471,7 @@ class PoeBar(Gtk.Application):
         return b
 
     def build_chart(self):
-        """The chart layer: [currency card] | [all currencies] | [chart] [ranges]."""
+        """The chart layer: [currency card] | [price cards] | [chart] [ranges] (see DEFAULT_LAYOUT)."""
         box = Gtk.Box(spacing=7)
 
         # the selected currency: name, value, change, low/high in the shown range; back, refresh, settings
@@ -1356,7 +1497,7 @@ class PoeBar(Gtk.Application):
         self.c_range.add_css_class("run-level")
         self.c_range.set_ellipsize(3)
         nav = Gtk.Box(spacing=4)
-        back = self.small_button("◂ Market", "Back to links, regex and rates", lambda *_: self.show_layer("market"))
+        back = self.small_button("◂ Main", "Back to the main layer", lambda *_: self.show_layer("market"))
         back.set_hexpand(True)
         nav.append(back)
         nav.append(self.small_button("⟳", "Refresh the rates now", lambda *_: self.refresh_rates(force=True)))
@@ -1364,21 +1505,12 @@ class PoeBar(Gtk.Application):
         for w in (self.c_head, self.c_name, vrow, self.c_range, nav):
             c.append(w)
         box.append(c)
-        box.append(self.cpilasters[0])
-
-        # all currencies, one row each; the wheel scrolls
-        self.clist = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        self.clist_scroll = sw = Gtk.ScrolledWindow()
-        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.EXTERNAL)
-        sw.set_propagate_natural_width(False)
-        sw.set_child(self.clist)
-        sw.set_hexpand(False)
-        box.append(sw)
-        box.append(self.cpilasters[1])
 
         # the chart, and the ranges beside it
+        self.chartbox = cb = Gtk.Box(spacing=6)
+        cb.set_hexpand(True)
         self.chart = Chart()
-        box.append(self.chart)
+        cb.append(self.chart)
         ranges = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, homogeneous=True)
         first = None
         for label, days in (("7 d", 7), ("14 d", 14), ("30 d", 30), ("All", 0)):
@@ -1393,7 +1525,8 @@ class PoeBar(Gtk.Application):
                 b.set_active(True)
             b.connect("toggled", self.on_range, days)
             ranges.append(b)
-        box.append(ranges)
+        cb.append(ranges)
+        box.append(cb)
         return box
 
     def build_guide(self):
@@ -1449,7 +1582,7 @@ class PoeBar(Gtk.Application):
         nav = Gtk.Box(spacing=4)
         nav.append(small_button("◀", "Previous guide page", lambda *_: self.guide_step(-1)))
         nav.append(small_button("▶", "Next guide page", lambda *_: self.guide_step(1)))
-        back = small_button("Market", "Back to links, regex and rates", lambda *_: self.show_layer("market"))
+        back = small_button("Main", "Back to the main layer", lambda *_: self.show_layer("market"))
         back.set_hexpand(True)
         nav.append(back)
         nav.append(small_button("⚙", "Settings: zone guide, height, screen…", self.open_settings))
@@ -1457,22 +1590,18 @@ class PoeBar(Gtk.Application):
             z.append(w)
         z.set_hexpand(False)  # the stretching "Market" button must not widen the card
         box.append(z)
-        box.append(self.gpilasters[0])
 
         self.g_now = column(head("Now"))
         self.g_now.set_hexpand(True)
         self.g_now_head = self.g_now.get_first_child()
         box.append(self.g_now)
-        box.append(self.gpilasters[1])
         self.g_next = column(head("Next"))
         self.g_next.add_css_class("g-dim")
         self.g_next_head = self.g_next.get_first_child()
         box.append(self.g_next)
-        box.append(self.gpilasters[2])
         self.g_info = column(head("Zone"))
         self.g_info_head = self.g_info.get_first_child()
         box.append(self.g_info)
-        box.append(self.gpilasters[3])
 
         # speedrun: campaign time, act time, splits
         s = self.gspeed = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
@@ -2201,11 +2330,6 @@ class PoeBar(Gtk.Application):
             nxt = child.get_next_sibling()
             self.rates_box.remove(child)
             child = nxt
-        child = self.clist.get_first_child()
-        while child:
-            nxt = child.get_next_sibling()
-            self.clist.remove(child)
-            child = nxt
         d = self.economy.data.get(self.game)
         if not d:
             lbl = Gtk.Label(label="No rates" if err else "Loading rates…", xalign=0)
@@ -2221,7 +2345,6 @@ class PoeBar(Gtk.Application):
             self.selected_id = ids[0]
         for idx, s in enumerate(series):
             self.rates_box.attach(self.rate_widget(s), idx // RATE_ROWS, idx % RATE_ROWS, 1, 1)
-            self.clist.append(self.chart_row(s))
         self.fit_cards()
         sel = series[ids.index(self.selected_id)]
         self.chart.set_series(sel)
@@ -2304,12 +2427,13 @@ class PoeBar(Gtk.Application):
         btn.add_controller(rc)
         return btn
 
-    def on_select_series(self, _b, sid, show=True):
-        """A price card (market) or a row of the list (chart layer): that currency in the chart."""
+    def on_select_series(self, _b, sid):
+        """A price card: that currency in the chart, and the chart's layer to the front."""
         self.selected_id = sid
         self.render_rates()
-        if show:
-            self.show_layer("chart")
+        layer = self.layer_of("chart", "cinfo")
+        if layer:
+            self.show_layer(layer)
 
     def on_range(self, btn, days):
         if btn.get_active():
@@ -2321,36 +2445,6 @@ class PoeBar(Gtk.Application):
             if s.get("id") == self.selected_id:
                 return s
         return None
-
-    def chart_row(self, s):
-        """One currency in the chart layer's list: icon, name, value; the selected one framed."""
-        selected = s.get("id") == self.selected_id
-        btn = Gtk.Button()
-        btn.add_css_class("rate")
-        btn.add_css_class("crow")
-        if selected:
-            btn.add_css_class("selected")
-        box = Gtk.Box(spacing=6)
-        pb = grey_icon(s["icon"], 20, selected, DECO[self.game]["glow"]) if s.get("icon") else None
-        if pb is not None:
-            img = Gtk.Image.new_from_paintable(Gdk.Texture.new_for_pixbuf(pb))
-            img.set_pixel_size(20)
-            box.append(img)
-        name = Gtk.Label(label=s["label"], xalign=0)
-        name.set_ellipsize(3)
-        name.set_hexpand(True)
-        name.add_css_class("crow-name")
-        val = Gtk.Label(label=f"{fmt(s['current'])} {s.get('unit', '')}", xalign=1)
-        val.add_css_class("crow-value")
-        box.append(name)
-        box.append(val)
-        btn.set_child(box)
-        btn.set_tooltip_markup(rate_tooltip(s))
-        btn.connect("clicked", self.on_select_series, s.get("id"), False)
-        rc = Gtk.GestureClick(button=3)
-        rc.connect("pressed", lambda *_a, n=s["label"]: self.on_link(None, wiki_url(self.game, n)))
-        btn.add_controller(rc)
-        return btn
 
     def render_chart_info(self):
         """The chart layer's card: the selected currency, its change, low and high in the shown range."""

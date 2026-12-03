@@ -141,6 +141,12 @@ class SettingsWindow(Gtk.Window):
         self.monitor.connect("notify::selected", self.on_monitor)
         self.add_row("Screen", self.monitor)
 
+        # --- layout: which parts, in which layer, in which order, how wide
+        cust = Gtk.Button(label="Customize the bar…")
+        cust.set_halign(Gtk.Align.START)
+        cust.connect("clicked", lambda *_: self.app.open_customize())
+        self.add_row("Layout", cust, self.hint("Move, hide and resize the parts of the bar and its layers."))
+
         # --- type size
         self.sizes = ["auto", "small", "medium", "large"]
         self.fsize = Gtk.DropDown.new_from_strings(["automatic (small below 160 px height)", "small", "medium",
