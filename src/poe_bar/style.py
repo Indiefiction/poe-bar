@@ -12,7 +12,7 @@ CSS = """
 .up { color: #5fbf5f; font-size: 14px; font-weight: 700; }
 .down { color: #d65a4a; font-size: 14px; font-weight: 700; }
 .flat { font-size: 14px; }
-.range { border-radius: 2px; font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 12px;
+.range { border-radius: 2px; font-family: "Noto Serif Display", "Noto Serif", "Segoe UI Symbol", serif; font-size: 12px;
          font-variant-caps: small-caps; letter-spacing: 0.5px; padding: 0 8px; min-height: 0; min-width: 0; }
 .status { font-size: 14px; font-style: italic; }
 .regex { border-radius: 3px; font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 16px;
