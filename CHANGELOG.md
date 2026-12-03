@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Chart layer: the price history moved out of the market layer into a layer of its own (*Chart ▸* in the market layer, or click a price card): the selected currency with its value, 7-day change and low/high in the shown range, a list of all currencies to switch between, a large chart with 7 d / 14 d / 30 d / All. The market layer gives the chart's room to the price cards, which now fill whole columns. The zone guide does not take over while the chart layer is open.
 - Windows: the bar now lies on the screen's bottom edge, over the taskbar (*Placement → Bottom edge*, the default). As an app bar Windows always kept it above the taskbar, which left a gap at the bottom once the game hid the taskbar; *Above the taskbar* keeps that behaviour.
 - Windows: while the game runs, its window is made borderless and set to the full screen width, from the top of the screen down to the bar (settings / tray: *Fit the game window above the bar*, on by default; off gives the frame back). Use the game's *Windowed* display mode.
 - Windows: width of the docked bar in % of the screen, left, centered or right (settings and tray menu)

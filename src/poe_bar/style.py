@@ -152,6 +152,14 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 .g-dim .g-step, .g-dim .g-optional, .g-dim .g-info { color: #8e939a; }
 .g-dim .g-hint { color: #70757c; }
 
+/* chart layer: the list of currencies */
+.crow { padding: 1px 8px; }
+.crow-name { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 15px; font-variant-caps: small-caps;
+             letter-spacing: 0.5px; color: #c9ced5; }
+.crow-value { font-size: 15px; font-weight: 700; color: #e8ebef; }
+.short .crow-name, .short .crow-value { font-size: 12px; }
+.large .crow-name, .large .crow-value { font-size: 17px; }
+
 /* compact layout for narrower screens (below 2300 px) */
 .compact .link { font-size: 15px; letter-spacing: 0.5px; padding: 2px 5px; }
 .compact .regex { font-size: 15px; }

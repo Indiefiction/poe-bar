@@ -76,22 +76,30 @@ LINKS = {
 # Each tier starts where its minimum width fits (statues 2 x 130, chart 224,
 # pilasters 12, spacing 7 px; see the comment at the end of each line).
 TIERS = (
-    # min width, name, sizes in px
-    (3200, "wide", {"toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 790, "rate_cols": 4,
-                    "regex_on": True, "niches": True, "compact": False,
-                    "g_zone": 300, "g_next": 560, "g_info": 480, "g_speed": 300}),       # needs ~3050
-    (2480, "full", {"toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 590, "rate_cols": 3,
-                    "regex_on": True, "niches": True, "compact": False,
-                    "g_zone": 250, "g_next": 400, "g_info": 370, "g_speed": 240}),       # needs ~2480
-    (1880, "compact", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 390, "rate_cols": 2,
-                       "regex_on": True, "niches": True, "compact": True,
-                       "g_zone": 200, "g_next": 0, "g_info": 330, "g_speed": 210}),      # needs ~1850
-    (1600, "mini", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 390, "rate_cols": 2,
-                    "regex_on": True, "niches": False, "compact": True,
-                    "g_zone": 200, "g_next": 0, "g_info": 300, "g_speed": 200}),         # needs ~1590
-    (0, "tiny", {"toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 200, "rate_cols": 1,
-                 "regex_on": False, "niches": False, "compact": True,
-                 "g_zone": 180, "g_next": 0, "g_info": 0, "g_speed": 180}),             # needs ~1170
+    # min width, name, sizes in px. Market layer: "rates" holds rate_cols price cards
+    # side by side, "ctl" the column with the chart button, status and refresh; the
+    # links take what is left. Chart layer: "c_info" (the currency's card), "c_list"
+    # (all currencies to pick from; 0: hidden), the chart takes what is left.
+    (3200, "wide", {"toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 920, "rate_cols": 5,
+                    "ctl": 96, "regex_on": True, "niches": True, "compact": False,
+                    "g_zone": 300, "g_next": 560, "g_info": 480, "g_speed": 300,
+                    "c_info": 320, "c_list": 380}),                                        # needs ~3050
+    (2480, "full", {"toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 740, "rate_cols": 4,
+                    "ctl": 90, "regex_on": True, "niches": True, "compact": False,
+                    "g_zone": 250, "g_next": 400, "g_info": 370, "g_speed": 240,
+                    "c_info": 260, "c_list": 300}),                                        # needs ~2480
+    (1880, "compact", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
+                       "ctl": 84, "regex_on": True, "niches": True, "compact": True,
+                       "g_zone": 200, "g_next": 0, "g_info": 330, "g_speed": 210,
+                       "c_info": 220, "c_list": 250}),                                     # needs ~1850
+    (1600, "mini", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
+                    "ctl": 84, "regex_on": True, "niches": False, "compact": True,
+                    "g_zone": 200, "g_next": 0, "g_info": 300, "g_speed": 200,
+                    "c_info": 210, "c_list": 230}),                                        # needs ~1590
+    (0, "tiny", {"toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 340, "rate_cols": 2,
+                 "ctl": 84, "regex_on": False, "niches": False, "compact": True,
+                 "g_zone": 180, "g_next": 0, "g_info": 0, "g_speed": 180,
+                 "c_info": 190, "c_list": 0}),                                             # needs ~1170
 )
 LAB_LAYOUT = "https://www.poelab.com/"                            # PoE 1 daily Labyrinth layouts
 RATE_ROWS = 3
@@ -123,6 +131,16 @@ def font_rules(css, scale):
             px = max(8, round(float(sizes[-1]) * scale))
             out.append(f"{sel.strip()} {{ font-size: {px}px; }}")
     return "\n".join(out)
+
+
+def change7(s):
+    """Change in 7 days in %, from poe.ninja or the history; None if unknown."""
+    ch = s.get("change7")
+    hist = s.get("history") or []
+    if ch is None and len(hist) >= 2:
+        ref = hist[-8][1] if len(hist) >= 8 else hist[0][1]
+        ch = (s["current"] / ref - 1) * 100 if ref else None
+    return ch
 
 
 def rate_tooltip(s):
@@ -502,6 +520,13 @@ class PoeBar(Gtk.Application):
             if w:
                 col.set_size_request(round(w * f), -1)
         rates = req(self.rates_scroll, t["rates"])
+        req(self.mctl, t["ctl"])
+        # chart layer: the currency card and the list fixed, the chart takes the rest
+        self.cinfo.set_size_request(round(t["c_info"] * f), -1)
+        self.clist_scroll.set_visible(t["c_list"] > 0)
+        self.cpilasters[1].set_visible(t["c_list"] > 0)
+        if t["c_list"]:
+            self.clist_scroll.set_size_request(round(t["c_list"] * f), -1)
         self.rate_card_w = max(60, (rates - 4 * (t["rate_cols"] - 1)) // t["rate_cols"])
         for n in (self.statue_l, self.statue_r):
             n.set_visible(t["niches"])
@@ -1070,7 +1095,8 @@ class PoeBar(Gtk.Application):
         self.statue_r = Niche("diane.png")
         self.pilasters = [Pilaster() for _ in range(5)]   # market layer
         self.gpilasters = [Pilaster() for _ in range(4)]  # guide layer
-        self.frieze = Frieze(self.pilasters + self.gpilasters)
+        self.cpilasters = [Pilaster() for _ in range(2)]  # chart layer
+        self.frieze = Frieze(self.pilasters + self.gpilasters + self.cpilasters)
         center = Gtk.Overlay()
         center.set_hexpand(True)
         center.set_child(root)
@@ -1097,17 +1123,19 @@ class PoeBar(Gtk.Application):
         root.append(tcol)
         root.append(self.pilasters[0])
 
-        # two layers in the same place: "market" (links, run panel, regex, prices) and
-        # "guide" (the zone guide of the campaign); they cross-fade
+        # three layers in the same place, they cross-fade: "market" (links, run panel, regex,
+        # prices), "guide" (the zone guide of the campaign) and "chart" (price history)
         self.layers = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=220)
         self.layers.set_hexpand(True)
         market = Gtk.Box(spacing=7)
         self.layers.add_named(market, "market")
         self.layers.add_named(self.build_guide(), "guide")
+        self.layers.add_named(self.build_chart(), "chart")
         root.append(self.layers)
 
-        # link grid
+        # link grid (takes the room the other sections leave)
         self.links = Gtk.Grid(row_spacing=8, column_spacing=8, row_homogeneous=True, column_homogeneous=True)
+        self.links.set_hexpand(True)
         market.append(self.links)
         market.append(self.pilasters[1])
 
@@ -1170,6 +1198,8 @@ class PoeBar(Gtk.Application):
                                   column_homogeneous=True)
         self.rates_scroll = sc = Gtk.ScrolledWindow()
         sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        sc.set_propagate_natural_width(False)  # exactly rate_cols cards wide, no cut-off column
+        sc.set_hexpand(False)  # the cards' stretching labels must not make the scroller take spare room
         sc.set_child(self.rates_box)
         wheel = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL)
         wheel.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -1184,12 +1214,95 @@ class PoeBar(Gtk.Application):
         market.append(sc)
         market.append(self.pilasters[4])
 
-        # chart + ranges
-        cbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        cbox.set_hexpand(True)
+        # control column: the chart layer's button, when the rates are from, refresh, settings
+        self.mctl = ctl = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        ctl.set_hexpand(False)
+        chart_btn = Gtk.Button()
+        chart_lbl = Gtk.Label(label="Chart\n▸", justify=Gtk.Justification.CENTER)
+        chart_btn.set_child(chart_lbl)
+        chart_btn.add_css_class("link")
+        chart_btn.add_css_class("v1")
+        chart_btn.set_vexpand(True)
+        chart_btn.set_tooltip_text("Price history of the selected currency (or click a price card)")
+        chart_btn.connect("clicked", lambda *_: self.show_layer("chart"))
+        ctl.append(chart_btn)
+        self.status = Gtk.Label(label="", xalign=0.5, justify=Gtk.Justification.CENTER)
+        self.status.set_wrap(True)
+        self.status.set_wrap_mode(2)  # Pango.WrapMode.WORD_CHAR
+        self.status.set_lines(2)
+        self.status.set_ellipsize(3)  # never widen the bar
+        self.status.set_max_width_chars(8)
+        self.status.add_css_class("status")
+        ctl.append(self.status)
+        brow = Gtk.Box(spacing=4, homogeneous=True)
+        brow.append(self.small_button("⟳", "Refresh the rates now", lambda *_: self.refresh_rates(force=True)))
+        brow.append(self.small_button("⚙", "Settings: bar height, screen, font size, animations",
+                                      self.open_settings))
+        ctl.append(brow)
+        market.append(ctl)
+        self.animated = [self.statue_l, self.statue_r, self.frieze]
+        for n in (self.statue_l, self.statue_r):
+            n.kick = self.kick_anim
+
+    @staticmethod
+    def small_button(label, tip, cb):
+        b = Gtk.Button(label=label)
+        b.add_css_class("range")
+        b.set_tooltip_text(tip)
+        b.connect("clicked", cb)
+        return b
+
+    def build_chart(self):
+        """The chart layer: [currency card] | [all currencies] | [chart] [ranges]."""
+        box = Gtk.Box(spacing=7)
+
+        # the selected currency: name, value, change, low/high in the shown range; back, refresh, settings
+        c = self.cinfo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        c.add_css_class("runcard")
+        c.set_hexpand(False)
+        self.c_head = Gtk.Label(xalign=0)
+        self.c_head.add_css_class("g-head")
+        self.c_head.set_ellipsize(3)
+        self.c_name = Gtk.Label(xalign=0)
+        self.c_name.add_css_class("run-zone")
+        self.c_name.set_ellipsize(3)
+        vrow = Gtk.Box(spacing=6)
+        vrow.set_vexpand(True)
+        self.c_value = Gtk.Label(xalign=0)
+        self.c_value.add_css_class("run-time")
+        self.c_value.set_ellipsize(3)
+        self.c_value.set_hexpand(True)
+        self.c_change = Gtk.Label(xalign=1)
+        vrow.append(self.c_value)
+        vrow.append(self.c_change)
+        self.c_range = Gtk.Label(xalign=0)
+        self.c_range.add_css_class("run-level")
+        self.c_range.set_ellipsize(3)
+        nav = Gtk.Box(spacing=4)
+        back = self.small_button("◂ Market", "Back to links, regex and rates", lambda *_: self.show_layer("market"))
+        back.set_hexpand(True)
+        nav.append(back)
+        nav.append(self.small_button("⟳", "Refresh the rates now", lambda *_: self.refresh_rates(force=True)))
+        nav.append(self.small_button("⚙", "Settings", self.open_settings))
+        for w in (self.c_head, self.c_name, vrow, self.c_range, nav):
+            c.append(w)
+        box.append(c)
+        box.append(self.cpilasters[0])
+
+        # all currencies, one row each; the wheel scrolls
+        self.clist = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        self.clist_scroll = sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.EXTERNAL)
+        sw.set_propagate_natural_width(False)
+        sw.set_child(self.clist)
+        sw.set_hexpand(False)
+        box.append(sw)
+        box.append(self.cpilasters[1])
+
+        # the chart, and the ranges beside it
         self.chart = Chart()
-        cbox.append(self.chart)
-        rrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        box.append(self.chart)
+        ranges = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, homogeneous=True)
         first = None
         for label, days in (("7 d", 7), ("14 d", 14), ("30 d", 30), ("All", 0)):
             b = Gtk.ToggleButton(label=label)
@@ -1202,27 +1315,9 @@ class PoeBar(Gtk.Application):
             if days == 30:
                 b.set_active(True)
             b.connect("toggled", self.on_range, days)
-            rrow.append(b)
-        self.status = Gtk.Label(label="", xalign=1)
-        self.status.set_ellipsize(3)  # Pango.EllipsizeMode.END: never widen the bar
-        self.status.add_css_class("status")
-        self.status.set_hexpand(True)
-        rrow.append(self.status)
-        refresh = Gtk.Button(label="⟳")
-        refresh.add_css_class("range")
-        refresh.set_tooltip_text("Refresh the rates now")
-        refresh.connect("clicked", lambda *_: self.refresh_rates(force=True))
-        rrow.append(refresh)
-        gear = Gtk.Button(label="⚙")
-        gear.add_css_class("range")
-        gear.set_tooltip_text("Settings: bar height, screen, font size, animations")
-        gear.connect("clicked", self.open_settings)
-        rrow.append(gear)
-        cbox.append(rrow)
-        market.append(cbox)
-        self.animated = [self.statue_l, self.statue_r, self.frieze]
-        for n in (self.statue_l, self.statue_r):
-            n.kick = self.kick_anim
+            ranges.append(b)
+        box.append(ranges)
+        return box
 
     def build_guide(self):
         """The guide layer: [zone] | [now: route of this zone] | [next] | [zone facts] | [speedrun]."""
@@ -1253,12 +1348,7 @@ class PoeBar(Gtk.Application):
             lbl.set_ellipsize(3)
             return lbl
 
-        def small_button(label, tip, cb):
-            b = Gtk.Button(label=label)
-            b.add_css_class("range")
-            b.set_tooltip_text(tip)
-            b.connect("clicked", cb)
-            return b
+        small_button = self.small_button
 
         # zone card: act and page, zone, levels, zone timer, page buttons
         z = self.gzone = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
@@ -1333,6 +1423,8 @@ class PoeBar(Gtk.Application):
         self.layers.set_visible_child_name(name)
         if name == "guide":
             self.render_guide()
+        elif name == "chart":
+            self.render_chart_info()
         # the frieze puts its rosettes over the pilasters of the visible layer
         GLib.timeout_add(260, lambda: (self.frieze.queue_draw(), False)[1])
 
@@ -1352,8 +1444,8 @@ class PoeBar(Gtk.Application):
         if not self.config.get("guide_auto", True) or self.gsession is None or self.runlog is None:
             return
         area = self.runlog.area
-        if area is None:
-            return
+        if area is None or self.layers.get_visible_child_name() == "chart":
+            return  # the chart stays until the user leaves it
         self.show_layer("guide" if self.gsession.is_campaign(area[0]) else "market")
 
     @staticmethod
@@ -2032,13 +2124,19 @@ class PoeBar(Gtk.Application):
             nxt = child.get_next_sibling()
             self.rates_box.remove(child)
             child = nxt
+        child = self.clist.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.clist.remove(child)
+            child = nxt
         d = self.economy.data.get(self.game)
         if not d:
-            lbl = Gtk.Label(label="Keine Kursdaten" if err else "Loading rates…", xalign=0)
+            lbl = Gtk.Label(label="No rates" if err else "Loading rates…", xalign=0)
             lbl.add_css_class("status")
             self.rates_box.attach(lbl, 0, 0, 1, 1)
             self.chart.set_series(None)
             self.status.set_label(f"Error: {err}" if err else "")
+            self.render_chart_info()
             return
         series = d["series"]
         ids = [x.get("id") for x in series]
@@ -2046,6 +2144,7 @@ class PoeBar(Gtk.Application):
             self.selected_id = ids[0]
         for idx, s in enumerate(series):
             self.rates_box.attach(self.rate_widget(s), idx // RATE_ROWS, idx % RATE_ROWS, 1, 1)
+            self.clist.append(self.chart_row(s))
         sel = series[ids.index(self.selected_id)]
         self.chart.set_series(sel)
         if not sel.get("history"):
@@ -2054,6 +2153,8 @@ class PoeBar(Gtk.Application):
         self.status.set_label(f"offline – {when}" if err else f"as of {when}")
         self.status.set_tooltip_text(f"Rates from poe.ninja, league {d.get('league', '?')}, fetched at {when}\n"
                                      f"Requests to poe.ninja since start: {self.economy.requests}")
+        self.rates_when = (f"offline – {when}" if err else f"as of {when}", d.get("league", ""))
+        self.render_chart_info()
 
     def load_history(self, s):
         """Fetch the daily history of one currency in the background (one request)."""
@@ -2082,6 +2183,7 @@ class PoeBar(Gtk.Application):
                 self.economy.save()
                 if game == self.game and sid == self.selected_id:
                     self.chart.set_series(s)
+                    self.render_chart_info()
         return False
 
     def rate_widget(self, s):
@@ -2108,11 +2210,7 @@ class PoeBar(Gtk.Application):
         left.append(t)
         left.append(v)
         box.append(left)
-        ch = s.get("change7")
-        hist = s.get("history") or []
-        if ch is None and len(hist) >= 2:
-            ref = hist[-8][1] if len(hist) >= 8 else hist[0][1]
-            ch = (s["current"] / ref - 1) * 100 if ref else None
+        ch = change7(s)
         if ch is not None:
             cls = "up" if ch > 0.5 else "down" if ch < -0.5 else "flat"
             c = Gtk.Label(label=f"{ch:+.1f} %")
@@ -2128,13 +2226,83 @@ class PoeBar(Gtk.Application):
         btn.add_controller(rc)
         return btn
 
-    def on_select_series(self, _b, sid):
+    def on_select_series(self, _b, sid, show=True):
+        """A price card (market) or a row of the list (chart layer): that currency in the chart."""
         self.selected_id = sid
         self.render_rates()
+        if show:
+            self.show_layer("chart")
 
     def on_range(self, btn, days):
         if btn.get_active():
             self.chart.set_days(days)
+            self.render_chart_info()
+
+    def selected_series(self):
+        for s in (self.economy.data.get(self.game) or {}).get("series", []):
+            if s.get("id") == self.selected_id:
+                return s
+        return None
+
+    def chart_row(self, s):
+        """One currency in the chart layer's list: icon, name, value; the selected one framed."""
+        selected = s.get("id") == self.selected_id
+        btn = Gtk.Button()
+        btn.add_css_class("rate")
+        btn.add_css_class("crow")
+        if selected:
+            btn.add_css_class("selected")
+        box = Gtk.Box(spacing=6)
+        pb = grey_icon(s["icon"], 20, selected, DECO[self.game]["glow"]) if s.get("icon") else None
+        if pb is not None:
+            img = Gtk.Image.new_from_paintable(Gdk.Texture.new_for_pixbuf(pb))
+            img.set_pixel_size(20)
+            box.append(img)
+        name = Gtk.Label(label=s["label"], xalign=0)
+        name.set_ellipsize(3)
+        name.set_hexpand(True)
+        name.add_css_class("crow-name")
+        val = Gtk.Label(label=f"{fmt(s['current'])} {s.get('unit', '')}", xalign=1)
+        val.add_css_class("crow-value")
+        box.append(name)
+        box.append(val)
+        btn.set_child(box)
+        btn.set_tooltip_markup(rate_tooltip(s))
+        btn.connect("clicked", self.on_select_series, s.get("id"), False)
+        rc = Gtk.GestureClick(button=3)
+        rc.connect("pressed", lambda *_a, n=s["label"]: self.on_link(None, wiki_url(self.game, n)))
+        btn.add_controller(rc)
+        return btn
+
+    def render_chart_info(self):
+        """The chart layer's card: the selected currency, its change, low and high in the shown range."""
+        s = self.selected_series()
+        when, league = getattr(self, "rates_when", ("", ""))
+        self.c_head.set_label(" · ".join(x for x in ("Price history", league) if x))
+        for cls in ("up", "down", "flat"):
+            self.c_change.remove_css_class(cls)
+        if s is None:
+            self.c_name.set_label("–")
+            self.c_value.set_label("")
+            self.c_change.set_label("")
+            self.c_range.set_label(when or "Loading rates…")
+            return
+        self.c_name.set_label(s["label"])
+        self.c_name.set_tooltip_text(s["label"])
+        self.c_value.set_label(f"{fmt(s['current'])} {s.get('unit', '')}")
+        ch = change7(s)
+        if ch is None:
+            self.c_change.set_label("")
+        else:
+            self.c_change.set_label(f"{ch:+.1f} %")
+            self.c_change.add_css_class("up" if ch > 0.5 else "down" if ch < -0.5 else "flat")
+            self.c_change.set_tooltip_text("Change in 7 days")
+        pts = [p[1] for p in self.chart.points() if p and p[1] is not None]
+        span = f"{self.chart.days} d" if self.chart.days else "league"
+        if len(pts) >= 2:
+            self.c_range.set_label(f"{span}: low {fmt(min(pts))} · high {fmt(max(pts))}" + (f"  ·  {when}" if when else ""))
+        else:
+            self.c_range.set_label(("loading history…" if s.get("id") else "") + (f"  ·  {when}" if when else ""))
 
 
 def reexec_for_dock():
