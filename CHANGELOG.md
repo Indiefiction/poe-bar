@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- PoE 2 checklist: the 0.5.5 note on the Verisium Anvil is left out in Clearfell (the first zone); Act 4, where the anvil is unlocked, still has it
 - Links: pob.cool (Path of Building in the browser) for PoE 1 and PoE 2
 - Quit button (⏻) in the main, chart and guide layer. On quit the KWin layout gives the game the whole monitor again (maximized, still without a border) and closes the overlay browser; when the bar starts again it un-maximizes the game and puts it above the bar.
 - The run panel warns when the game runs in *Windowed Fullscreen* or *Fullscreen*: then the game covers the bar (it ignores the size KWin gives it). Read from the game's own settings file.

@@ -358,6 +358,12 @@ class Guide:
 
 # ---------- PoE 2 campaign checklist (domistae/poe2-leveling) ----------
 
+# Notes of the checklist the bar leaves out, as (zone name, note label). The pages stay
+# unchanged copies of the source; these are only skipped when shown.
+#   Clearfell: the 0.5.5 note on where the Verisium Anvil is unlocked (in Act 4, where
+#   the checklist says so again; the Runes of Aldur variant stays, for that league only)
+HIDDEN_NOTES = {("clearfell", "0.5.5 verisium anvil")}
+
 CHECKLIST_FILES = ("act1.html", "act2.html", "act3.html", "act4.html", "interludes.html")
 # zone names of the checklist that Exile UI's area list spells differently
 CHECKLIST_ALIASES = {"trial chaos": ["g3_10_airlock"]}  # Exile UI: "temple of chaos"
@@ -645,10 +651,13 @@ class Checklist:
         if block is None:
             return []
         slug = re.sub(r"[^a-z0-9]+", "-", (league or "").lower()).strip("-")
+        zone = (block.get("name") or "").strip().lower()
         cues, rows = [], []
         for it in block["items"]:
             kind = it["kind"]
             if kind == "optional" and not self.optionals:
+                continue
+            if (zone, (it.get("label") or "").strip().lower()) in HIDDEN_NOTES:
                 continue
             mk = self.segs_markup(it["segs"])
             label = esc(it["label"].strip())
