@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Links: pob.cool (Path of Building in the browser) for PoE 1 and PoE 2
 - Quit button (⏻) in the main, chart and guide layer. On quit the KWin layout gives the game the whole monitor again (maximized, still without a border) and closes the overlay browser; when the bar starts again it un-maximizes the game and puts it above the bar.
 - The run panel warns when the game runs in *Windowed Fullscreen* or *Fullscreen*: then the game covers the bar (it ignores the size KWin gives it). Read from the game's own settings file.
 - Zone guide for PoE 2: the route is now the campaign checklist of domistae's PoE2 Guide (poe2-leveling, MIT, patch 0.5.5) for Acts I–IV and the interludes. *Now* starts with the zone's visual cue (how to find the way), then the steps with their rewards in colour, tips under the steps they belong to, patch changes, warnings and notes for the league you play; *Zone* lists the zone's rewards and bosses. It follows the game log like the Exile UI route and keeps its place on side trips (fetch a waypoint, come back) and detours to town. *Settings → Guide route* switches back to Exile UI's compass route. `tools/update-guides.py` fetches both sources.

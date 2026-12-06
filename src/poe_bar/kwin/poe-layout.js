@@ -16,8 +16,9 @@
 //     no border, no fullscreen, not maximized (poe-restore.js maximizes it when the bar
 //     quits), placed at the top of OUTPUT, height = monitor - BAR_HEIGHT
 //   * the PoE Bar (class local.poebar, title "PoE Bar"): the strip below the game,
-//     hidden from taskbar, pager and window switcher
-//   * the overlay browser (class local.poebar.browser): exactly over the game, kept above
+//     hidden from taskbar, pager and window switcher, always fully opaque
+//   * the overlay browser (class local.poebar.browser): exactly over the game, kept above,
+//     always fully opaque (a window rule or shortcut lowering the opacity is undone)
 //   * four global shortcuts to show / hide / close the overlay browser
 
 const OUTPUT = "@OUTPUT@";
@@ -77,6 +78,18 @@ function hook(w) {
         w.skipTaskbar = true;
         w.skipPager = true;
         w.skipSwitcher = true;
+    }
+    if (isBar(w) || isBrowser(w)) {
+        // never see-through: a window rule ("Opacity"), another script or a shortcut may lower
+        // a window's opacity; the bar and the browser over the game stay at 100 %
+        let fixing = false;  // a forced rule answering our reset must not start a loop
+        w.opacity = 1.0;
+        w.opacityChanged.connect(function () {
+            if (fixing || w.opacity >= 1.0) return;
+            fixing = true;
+            w.opacity = 1.0;
+            fixing = false;
+        });
     }
     apply(w);
     w.frameGeometryChanged.connect(function () { apply(w); });
