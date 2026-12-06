@@ -20,6 +20,14 @@ CSS = """
 .regex-empty { font-size: 15px; font-style: italic; }
 .warn { color: #e0a06a; }
 
+/* site icons in the link buttons: a little muted at rest, full colour on hover */
+.site-icon { -gtk-icon-size: 18px; filter: grayscale(0.35) brightness(0.92);
+             transition: filter 240ms ease-out; }
+.link:hover .site-icon, .range:hover .site-icon { filter: none; }
+.range .site-icon { -gtk-icon-size: 13px; }
+.compact .link .site-icon, .short .link .site-icon { -gtk-icon-size: 16px; }
+.large .link .site-icon { -gtk-icon-size: 20px; }
+
 /* button labels must not take the system theme colour, nor its underline for ".link" */
 .link label, .regex label, .range label { color: inherit; }
 .link, .link label { text-decoration-line: none; }
@@ -91,6 +99,7 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 .rate-title { color: #8e939a; }
 .rate-value { color: #e8ebef; text-shadow: 0 1px 1px rgba(0,0,0,0.9); }
 .flat, .status { color: #6c7178; }
+.status.warn { color: #e0a06a; font-style: normal; }
 
 /* small engraved buttons */
 .range { color: #aeb3ba; border: 1px solid #3f4248; border-top-color: #62676f;
@@ -149,6 +158,9 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 .g-optional { color: #a9aeb5; }
 .g-info { color: #c9a9a2; font-style: italic; }
 .g-hint { font-size: 15px; font-style: italic; color: #8e939a; }
+/* PoE 2 checklist: the zone's visual cue (how to find the way), above the steps */
+.g-cue { font-size: 16px; color: #c3d3dd; padding: 1px 0 3px 0; }
+.g-dim .g-cue { color: #7f8a92; }
 .g-dim .g-step, .g-dim .g-optional, .g-dim .g-info { color: #8e939a; }
 .g-dim .g-hint { color: #70757c; }
 
@@ -171,13 +183,13 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 /* bars lower than 160 px keep the smaller type, so three rows of rates still fit */
 .short .rate-title, .short .up, .short .down, .short .flat, .short .status, .short .run-level { font-size: 11px; }
 .short .rate-value, .short .run-zone, .short .run-deaths { font-size: 14px; }
-.short .g-head, .short .g-hint, .short .regex-empty { font-size: 12px; }
+.short .g-head, .short .g-hint, .short .g-cue, .short .regex-empty { font-size: 12px; }
 .short .g-step, .short .g-optional, .short .g-info, .short .g-fact, .short .regex { font-size: 13px; }
 .short.compact .run-zone, .short.compact .regex { font-size: 12px; }
 
 /* font size "large" (settings / tray menu): needs a bar of at least 170 px (measured: 167) */
 .large .rate-title, .large .up, .large .down, .large .flat, .large .status, .large .run-level,
-.large .g-hint { font-size: 15px; }
+.large .g-hint, .large .g-cue { font-size: 15px; }
 .large .regex-empty, .large .g-head { font-size: 16px; }
 .large .regex, .large .run-deaths { font-size: 17px; }
 .large .rate-value, .large .run-zone, .large .g-step, .large .g-optional, .large .g-info,

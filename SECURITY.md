@@ -14,7 +14,9 @@ There are two editions (see the README): the source edition for KDE Plasma (KWin
 | `kscreen-doctor -j` (at start and when monitors change; AppImage: only on KDE) | find the main display (KDE priority 1) | `layout/kwin.py: primary_output` |
 | *AppImage:* X11 window list (`_NET_CLIENT_LIST`), the game window's `_NET_WM_PID`, class and position, and the RandR outputs, over `$DISPLAY` (XWayland on Wayland desktops) | find the screen the game is on; at the game's start, then every 3 s while it runs. Only reads; no other window is changed. | `screens.py` |
 | `~/.config/poe-bar/config.json` | settings | `config.py` |
+| the game's own settings file (`…/compatdata/<appid>/pfx/…/Documents/My Games/<game>/(poe2_)production_Config.ini`, on Windows `Documents/My Games/<game>/…`) | only the lines `fullscreen=` and `borderless_windowed_fullscreen=`, while the game runs and when the file changes: in those modes the game covers the bar, so the run panel says how to switch to *Windowed*. Read only. | `gamelog.py: display_mode` |
 | `src/poe_bar/data/exile-ui/*.json` (part of PoE Bar) | zone guide: route, areas and quest gem rewards from Exile UI, unchanged copies with SHA-256 in `SOURCE.md`; only `tools/update-guides.py`, run by hand, downloads them | `guide.py` |
+| `src/poe_bar/data/poe2-leveling/*.html` (part of PoE Bar) | PoE 2 campaign checklist from domistae's PoE2 Guide, unchanged copies with SHA-256 in `SOURCE.md`; only the guide text is read (no scripts run, no styles, no images), and only `tools/update-guides.py`, run by hand, downloads them | `guide.py: ChecklistData` |
 
 ## Writes
 
@@ -23,9 +25,10 @@ There are two editions (see the README): the source edition for KDE Plasma (KWin
 | `~/.config/poe-bar/config.json` | settings and regex searches |
 | `~/.cache/poe-bar/rates.json` | last fetched rates |
 | `~/.cache/poe-bar/icons/` | currency icons |
+| `~/.cache/poe-bar/favicons/` | site icons of the link buttons (PNG, at most 64 px); an empty `.none` file marks a site without an icon for a week |
 | `~/.cache/poe-bar/textures/` | generated marble textures |
 | `~/.cache/poe-bar/kwin/poe-layout.js` | filled-in copy of the KWin script; only `OUTPUT` and `BAR_HEIGHT` are replaced |
-| `~/.cache/poe-bar/guide.json` | zone guide: current page and speedrun timer (times per act, best times) per game |
+| `~/.cache/poe-bar/guide.json` | zone guide: current page (PoE 2 also the checklist position) and speedrun timer (times per act, best times) per game |
 | `~/.local/share/poe-bar/browser-profile/` | *source:* the overlay browser's own Firefox profile |
 | `~/.config/autostart/poe-bar-appimage.desktop` | *AppImage:* only if you turn on *start with login*; starts the AppImage file (`$APPIMAGE`). Turning it off deletes the file. |
 
@@ -37,14 +40,15 @@ There are two editions (see the README): the source edition for KDE Plasma (KWin
 | `poe.ninja/<game>/api/economy/exchange/current/overview` | rates, every 10 minutes and only while the game runs |
 | `poe.ninja/<game>/api/economy/exchange/current/details` | history of one currency, only when you click it; cached for 1 hour |
 | `web.poecdn.com/gen/image/…` | currency icons, once |
+| the sites of the link buttons (built-in and your own `extra_links_*`, plus the run panel's wiki / poelab buttons) | site icons, once per site: the link's page and, if it names no icon, the site's start page (at most 256 KB each, only to find `<link rel="icon">`), then the icon itself (at most 1 MB) or `/favicon.ico`. Cached; switched off with *Site icons* in the settings (`"site_icons": false`). |
 
-No telemetry, no background updates, no update checks, no other destinations. The overlay browser (source) or your default browser (AppImage) loads the pages you click.
+No telemetry, no background updates, no update checks, no other destinations. Requests send only PoE Bar's User-Agent, no cookies. The overlay browser (source) or your default browser (AppImage) loads the pages you click.
 
 ## D-Bus (KDE, source edition)
 
 | Call | Why |
 |---|---|
-| `org.kde.kwin.Scripting.loadScript / start / unloadScript` | load the layout script at start, unload it on exit |
+| `org.kde.kwin.Scripting.loadScript / start / unloadScript` | load the layout script at start, unload it on exit; on exit also run `kwin/poe-restore.js` once (maximizes the game again, closes the overlay browser) and unload it half a second later |
 | `org.kde.kglobalaccel.Component.invokeShortcut` | show, hide or close the overlay browser |
 | `org.freedesktop.DBus.NameHasOwner("org.kde.KWin")` | check whether KWin is running |
 

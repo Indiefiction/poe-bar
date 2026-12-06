@@ -14,9 +14,9 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Graphene", "1.0")
-from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from . import autostart, edition, fonts, gamelog, guide, screens
+from . import autostart, edition, favicons, fonts, gamelog, guide, screens
 from .chart import PALETTES, Chart
 from .config import (APP_ID, BROWSER_CLASS, BROWSER_PROFILE, CONFIG_PATH, EXIT_POLL_MS,
                      GAME_POLL_SECONDS, REFRESH_SECONDS, load_json, save_json)
@@ -153,11 +153,12 @@ EDGE_CURSORS = {"NORTH_WEST": "nw-resize", "NORTH": "n-resize", "NORTH_EAST": "n
                 "SOUTH_WEST": "sw-resize", "SOUTH": "s-resize", "SOUTH_EAST": "se-resize"}
 
 
-SYMBOLS = {"⟳": "refresh", "⚙": "gear"}
+SYMBOLS = {"⟳": "refresh", "⚙": "gear", "⏻": "power"}
+QUIT_TIP = "Quit PoE Bar (the game window is maximized again, the overlay browser closes)"
 
 
 class SymbolIcon(Gtk.DrawingArea):
-    """A small refresh arrow or gear, drawn in the button's text colour (no font needed)."""
+    """A small refresh arrow, gear or power sign, drawn in the button's text colour (no font needed)."""
 
     def __init__(self, kind):
         super().__init__()
@@ -188,6 +189,13 @@ class SymbolIcon(Gtk.DrawingArea):
             cr.line_to(ex - tx * k * 0.2 + ty * k * 0.9, ey - ty * k * 0.2 - tx * k * 0.9)
             cr.close_path()
             cr.fill()
+        elif self.kind == "power":  # ring open at the top, with a bar through the gap
+            r = s * 0.40
+            cr.arc(cx, cy + s * 0.04, r, math.radians(-55), math.radians(235))
+            cr.stroke()
+            cr.move_to(cx, cy - s * 0.48)
+            cr.line_to(cx, cy + s * 0.02)
+            cr.stroke()
         else:  # gear: eight teeth around a ring
             teeth, ro, ri = 8, s * 0.48, s * 0.34
             for i in range(teeth * 2):
@@ -252,6 +260,20 @@ def tier_for(width):
     return TIERS[-1][1], TIERS[-1][2]
 
 
+class SlackLabel(Gtk.Label):
+    """A label that asks for a few pixels more than its text.
+
+    GTK measures the engraved small caps of the link buttons a little too narrow; centred
+    next to an icon (instead of filling the button) such a label cut off "poe.re" to "poe…".
+    """
+
+    def do_measure(self, orientation, for_size):
+        mn, nat, mb, nb = Gtk.Label.do_measure(self, orientation, for_size)
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return mn, nat + 6, -1, -1  # baselines exist only vertically
+        return mn, nat, mb, nb
+
+
 class PoeBar(Gtk.Application):
     def __init__(self, config_path=CONFIG_PATH, demo=None, quit_after=0, layout=None, size=None):
         self.standalone = edition.is_standalone()
@@ -260,6 +282,9 @@ class PoeBar(Gtk.Application):
                          flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.config_path = config_path
         self.config = load_json(config_path, {})
+        # site icons of the link buttons (favicons.py): shown boxes, fetch queue, worker
+        self.site_boxes, self.site_queue, self.site_done = [], [], set()
+        self.site_lock, self.site_worker = threading.Lock(), None
         self.demo = demo              # "poe1" / "poe2": pretend that game runs (for testing and screenshots)
         self.quit_after = quit_after  # seconds, 0 = run until closed
         self.size_override = size     # (width, height) to simulate another monitor (tests, screenshots)
@@ -311,6 +336,9 @@ class PoeBar(Gtk.Application):
         self.game_src = None     # Windows: fits the game window above the bar while it runs
         self.game_hwnd = None    # Windows: the game window PoE Bar made borderless
         self.game_fixes = 0
+        self.mode_cfg = None     # the running game's settings file (display mode check)
+        self.mode_seen = None    # (mtime, mode) last read from it
+        self.mode_warning = None
 
     # --- lifecycle
     def do_activate(self):
@@ -1443,10 +1471,11 @@ class PoeBar(Gtk.Application):
         self.status.set_max_width_chars(8)
         self.status.add_css_class("status")
         ctl.append(self.status)
-        brow = Gtk.Box(spacing=4, homogeneous=True)
+        brow = Gtk.Box(spacing=2, homogeneous=True)
         brow.append(self.small_button("⟳", "Refresh the rates now", lambda *_: self.refresh_rates(force=True)))
         brow.append(self.small_button("⚙", "Settings: bar height, screen, font size, animations",
                                       self.open_settings))
+        brow.append(self.small_button("⏻", QUIT_TIP, lambda *_: self.quit()))
         ctl.append(brow)
         market.append(ctl)
         # every module by name; apply_layout() puts them into their layers
@@ -1502,6 +1531,7 @@ class PoeBar(Gtk.Application):
         nav.append(back)
         nav.append(self.small_button("⟳", "Refresh the rates now", lambda *_: self.refresh_rates(force=True)))
         nav.append(self.small_button("⚙", "Settings", self.open_settings))
+        nav.append(self.small_button("⏻", QUIT_TIP, lambda *_: self.quit()))
         for w in (self.c_head, self.c_name, vrow, self.c_range, nav):
             c.append(w)
         box.append(c)
@@ -1586,6 +1616,7 @@ class PoeBar(Gtk.Application):
         back.set_hexpand(True)
         nav.append(back)
         nav.append(small_button("⚙", "Settings: zone guide, height, screen…", self.open_settings))
+        nav.append(small_button("⏻", QUIT_TIP, lambda *_: self.quit()))
         for w in (self.g_act, self.g_zone, self.g_level, trow, nav):
             z.append(w)
         z.set_hexpand(False)  # the stretching "Market" button must not widen the card
@@ -1662,7 +1693,7 @@ class PoeBar(Gtk.Application):
             nxt = child.get_next_sibling()
             box.remove(child)
             child = nxt
-        bullets = {"step": "◆ ", "optional": "+ ", "info": "i  ", "hint": "", "fact": ""}
+        bullets = {"step": "◆ ", "optional": "+ ", "info": "i  ", "hint": "", "fact": "", "cue": ""}
         for kind, mk in rows:
             lbl = Gtk.Label(xalign=0, wrap=True)
             lbl.set_wrap_mode(2)  # Pango.WrapMode.WORD_CHAR
@@ -1685,6 +1716,9 @@ class PoeBar(Gtk.Application):
                 self.fill(col.body, [])
             self.tick_guide()
             return
+        if gs.uses_checklist():
+            self.render_checklist(gs)
+            return
         g, d = gs.guide, gs.data
         st = self.runlog
         page = g.page()
@@ -1692,6 +1726,91 @@ class PoeBar(Gtk.Application):
         act = d.pages[page][0] if page is not None else 0
         self.g_act.set_label(f"{d.act_name(act)} · page {g.pos + 1}/{len(g.route)}")
         start = g.starts[g.pos] if g.route else None
+        info = self.guide_zone_card(gs, here, start)
+        # now / next
+        target = g.targets[g.pos] if g.route else None
+        self.g_now_head.set_label(f"Now · {d.area_name(start)}" if start else "Now")
+        rows = g.render(page, act)
+        if here and here not in d.areas and gs.is_campaign(here):
+            rows = [("info", "The guide does not know this zone yet (new game version?). "
+                     "It shows the last known page.")] + rows
+        self.fill(self.g_now.body, rows)
+        nxt = g.page(1)
+        self.g_next_head.set_label(f"Next · {d.area_name(target)}" if target else "Next")
+        self.fill(self.g_next.body, g.render(nxt, act) if nxt is not None else [])
+        for col in (self.g_now, self.g_next):
+            col.scroller.get_vadjustment().set_value(0)
+        # zone facts
+        char_class = st.char_class if st is not None else None
+        f = g.facts(page, char_class)
+        rows = self.reward_rows(f)
+        for quest, gems, vendor in f["quests"]:
+            if gems:
+                rows.append(("fact", f'<span foreground="#8e939a">{GLib.markup_escape_text(quest)}</span>  '
+                             f'<span foreground="{guide.GEM}">{len(gems)} gems to choose from</span>'
+                             + (f' · <span foreground="#9fb6cf">{len(vendor)} at the vendor</span>' if vendor else "")))
+            else:
+                rows.append(("fact", f'<span foreground="#8e939a">{GLib.markup_escape_text(quest)}</span>  '
+                             'gem reward (class known after the first level-up)'))
+        self.finish_zone_facts(info, rows)
+        tips = [f"{q}: " + ", ".join(gems) for q, gems, _v in f["quests"] if gems]
+        self.g_info.set_tooltip_text("\n".join(tips) if tips else None)
+        self.tick_guide()
+
+    def render_checklist(self, gs):
+        """The guide layer from domistae's PoE 2 checklist: one zone block per page."""
+        cl, d = gs.checklist, gs.data
+        st = self.runlog
+        here = st.area[0].lower() if st is not None and st.area else None
+        block, nxt = cl.block(), cl.block(1)
+        act = block["act"] if block else 0
+        self.g_act.set_label(f"{d.act_name(act)} · zone {cl.pos + 1}/{len(cl.data.blocks)}")
+        # inside the block's zones (an interlude has several) the card shows where you are
+        info = self.guide_zone_card(gs, here, here if block and here in block["codes"] else cl.zone_code(block))
+        league = self.league_name()
+        self.g_now_head.set_label(f"Now · {block['name']}" if block else "Now")
+        rows = cl.render(block, league)
+        if block and block["lvl"]:
+            names = {"WAYPOINT": "Waypoint", "TOWN": "Town", "HUB TOWN": "Hub town", "MAP": "Map"}
+            flags = " · ".join(names.get(f, f) for f in block["flags"] if "?" not in f)
+            rows.append(("hint", GLib.markup_escape_text(block["lvl"] + (f" · {flags}" if flags else ""))))
+        self.fill(self.g_now.body, rows)
+        self.g_next_head.set_label(f"Next · {nxt['name']}" if nxt else "Next")
+        self.fill(self.g_next.body, cl.render(nxt, league) if nxt else [])
+        for col in (self.g_now, self.g_next):
+            col.scroller.get_vadjustment().set_value(0)
+        rows = self.reward_rows(cl.facts(block))
+        self.finish_zone_facts(info, rows)
+        self.g_info.set_tooltip_text("Route: domistae's PoE2 Guide (poe2-leveling, MIT), patch 0.5.5.\n"
+                                     "Settings → Guide route switches to Exile UI's compass route.")
+        self.tick_guide()
+
+    @staticmethod
+    def reward_rows(f):
+        rows = []
+        if f["rewards"]:
+            chips = [f'<span foreground="{col}">{GLib.markup_escape_text(label)}{" ×" + str(n) if n > 1 else ""}</span>'
+                     + (' <span foreground="#7d838b">(opt.)</span>' if opt else "")
+                     for label, col, n, opt in f["rewards"]]
+            rows.append(("fact", '<span foreground="#8e939a">Rewards</span>  ' + " · ".join(chips)))
+        if f["bosses"]:
+            rows.append(("fact", '<span foreground="#8e939a">Bosses</span>  <span foreground="#e8806e">'
+                         + GLib.markup_escape_text(", ".join(f["bosses"])) + "</span>"))
+        return rows
+
+    def finish_zone_facts(self, info, rows):
+        recipe = info.get("recipe")
+        if recipe:
+            rows.append(("fact", f'<span foreground="#8e939a">Crafting</span>  <span foreground="#b7a4e0">'
+                         f'{GLib.markup_escape_text(recipe)}</span>'))
+        if not rows:
+            rows.append(("fact", '<span foreground="#7d838b">no special rewards on this page</span>'))
+        self.fill(self.g_info.body, rows)
+        self.g_info_head.set_label(f"Zone · {self.gsession.data.act_name(info['act'])}" if info else "Zone")
+
+    def guide_zone_card(self, gs, here, start):
+        """Zone name and levels on the guide's zone card; returns the zone's area info."""
+        d, st = gs.data, self.runlog
         zone_code = here if here in d.areas else start
         info = d.areas.get(zone_code or "", {})
         self.g_zone.set_label(info.get("name") or (st.zone if st is not None and st.zone else "–"))
@@ -1716,56 +1835,13 @@ class PoeBar(Gtk.Application):
                 pass
         elif lvl and me and gs.game == "poe1":
             cls = "xp-ok" if abs(lvl - me) <= gamelog.xp_range(me) else "xp-off"
-            parts.append(f"du {me}")
+            parts.append(f"you {me}")
         self.g_level.set_label(" · ".join(parts))
         for c in ("xp-ok", "xp-off"):
             self.g_level.remove_css_class(c)
         if cls:
             self.g_level.add_css_class(cls)
-        # now / next
-        target = g.targets[g.pos] if g.route else None
-        self.g_now_head.set_label(f"Now · {d.area_name(start)}" if start else "Now")
-        rows = g.render(page, act)
-        if here and here not in d.areas and gs.is_campaign(here):
-            rows = [("info", "The guide does not know this zone yet (new game version?). "
-                     "It shows the last known page.")] + rows
-        self.fill(self.g_now.body, rows)
-        nxt = g.page(1)
-        self.g_next_head.set_label(f"Next · {d.area_name(target)}" if target else "Next")
-        self.fill(self.g_next.body, g.render(nxt, act) if nxt is not None else [])
-        for col in (self.g_now, self.g_next):
-            col.scroller.get_vadjustment().set_value(0)
-        # zone facts
-        char_class = st.char_class if st is not None else None
-        f = g.facts(page, char_class)
-        rows = []
-        if f["rewards"]:
-            chips = [f'<span foreground="{col}">{GLib.markup_escape_text(label)}{" ×" + str(n) if n > 1 else ""}</span>'
-                     + (' <span foreground="#7d838b">(opt.)</span>' if opt else "")
-                     for label, col, n, opt in f["rewards"]]
-            rows.append(("fact", '<span foreground="#8e939a">Rewards</span>  ' + " · ".join(chips)))
-        if f["bosses"]:
-            rows.append(("fact", '<span foreground="#8e939a">Bosses</span>  <span foreground="#e8806e">'
-                         + GLib.markup_escape_text(", ".join(f["bosses"])) + "</span>"))
-        for quest, gems, vendor in f["quests"]:
-            if gems:
-                rows.append(("fact", f'<span foreground="#8e939a">{GLib.markup_escape_text(quest)}</span>  '
-                             f'<span foreground="{guide.GEM}">{len(gems)} gems to choose from</span>'
-                             + (f' · <span foreground="#9fb6cf">{len(vendor)} at the vendor</span>' if vendor else "")))
-            else:
-                rows.append(("fact", f'<span foreground="#8e939a">{GLib.markup_escape_text(quest)}</span>  '
-                             'gem reward (class known after the first level-up)'))
-        recipe = info.get("recipe")
-        if recipe:
-            rows.append(("fact", f'<span foreground="#8e939a">Crafting</span>  <span foreground="#b7a4e0">'
-                         f'{GLib.markup_escape_text(recipe)}</span>'))
-        if not rows:
-            rows.append(("fact", '<span foreground="#7d838b">no special rewards on this page</span>'))
-        self.fill(self.g_info.body, rows)
-        tips = [f"{q}: " + ", ".join(gems) for q, gems, _v in f["quests"] if gems]
-        self.g_info.set_tooltip_text("\n".join(tips) if tips else None)
-        self.g_info_head.set_label(f"Zone · {d.act_name(info['act'])}" if info else "Zone")
-        self.tick_guide()
+        return info
 
     def tick_guide(self):
         """Every second while the guide is shown: zone timer and speedrun."""
@@ -1886,9 +1962,7 @@ class PoeBar(Gtk.Application):
             label, url = item[0], item[1]
             tip = item[2] if len(item) > 2 else ""
             b = Gtk.Button()
-            lbl = Gtk.Label(label=label)
-            lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END: long names never widen the bar
-            b.set_child(lbl)
+            b.set_child(self.site_label(label, url))
             b.add_css_class("link")
             b.add_css_class(f"v{i % 4}")
             b.set_hexpand(True)
@@ -1902,6 +1976,79 @@ class PoeBar(Gtk.Application):
         self.selected_id = None
         self.render_rates()
         self.render_regex()
+
+    def site_label(self, label, url):
+        """Button content: the site's icon (once it is cached) and the name.
+
+        Icons that are not cached yet are fetched in the background; site_icons_arrived
+        then puts them into the buttons that are still shown.
+        """
+        box = Gtk.Box(spacing=6)
+        box.set_halign(Gtk.Align.CENTER)
+        lbl = SlackLabel(label=label)
+        lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END: long names never widen the bar
+        box.append(lbl)
+        if self.config.get("site_icons", True):
+            self.site_boxes = [(bx, u) for bx, u in self.site_boxes if bx.get_parent() is not None]
+            self.site_boxes.append((box, url))
+            self.put_site_icon(box, url)
+        return box
+
+    def put_site_icon(self, box, url):
+        if isinstance(box.get_first_child(), Gtk.Image):
+            return
+        if callable(url):
+            url = url(self.league_name())
+        path = favicons.cached(url)
+        if path is None:
+            self.fetch_site_icon(url)
+            return
+        if not path:
+            return
+        try:
+            tex = Gdk.Texture.new_for_pixbuf(GdkPixbuf.Pixbuf.new_from_file(path))
+        except Exception:
+            return
+        img = Gtk.Image.new_from_paintable(tex)
+        img.add_css_class("site-icon")
+        img.set_valign(Gtk.Align.CENTER)
+        box.prepend(img)
+
+    def fetch_site_icon(self, url):
+        """Queue url for the icon worker (one thread, one site after the other)."""
+        def work():
+            while True:
+                with self.site_lock:
+                    todo = [u for u in self.site_queue if u not in self.site_done]
+                    if not todo:
+                        self.site_worker = None
+                        return
+                    u = todo[0]
+                    self.site_done.add(u)
+                if favicons.fetch(u):
+                    GLib.idle_add(self.site_icons_arrived)
+
+        with self.site_lock:
+            if url in self.site_queue:
+                return
+            self.site_queue.append(url)
+            if self.site_worker is None:
+                self.site_worker = threading.Thread(target=work, daemon=True)
+                self.site_worker.start()
+
+    def site_icons_arrived(self):
+        self.site_boxes = [(bx, u) for bx, u in self.site_boxes if bx.get_parent() is not None]
+        for box, url in self.site_boxes:
+            self.put_site_icon(box, url)
+        return False
+
+    def set_site_icons(self, on):
+        self.config["site_icons"] = bool(on)
+        self.save_config()
+        self.site_boxes = []
+        if self.win is not None:  # AppImage: the settings may be open while no game runs
+            self.render_game()
+            self.render_run()
 
     def on_link(self, _b, url):
         if callable(url):
@@ -2011,6 +2158,9 @@ class PoeBar(Gtk.Application):
         self.stop_gamelog()
         if game and self.config.get("game_log", True):
             path = gamelog.find_log(game, pids, self.config.get(f"client_log_{game}"))
+            self.mode_cfg = gamelog.game_config(game, path)
+            self.mode_seen = None
+            self.check_display_mode()
             if path:
                 try:
                     self.gsession = guide.GuideSession(game, self.config)
@@ -2033,6 +2183,32 @@ class PoeBar(Gtk.Application):
                 self.show_layer("market")
             else:
                 self.auto_layer()
+
+    def check_display_mode(self):
+        """Fullscreen and borderless fullscreen make the game cover the bar: say so in the run panel.
+
+        Read from the game's own settings file (read only) when it changes; called at the
+        game's start and every second with the run timer."""
+        path = self.mode_cfg if self.detected else None
+        try:
+            mtime = os.path.getmtime(path) if path else None
+        except OSError:
+            mtime = None
+        if self.mode_seen is not None and self.mode_seen[0] == mtime:
+            return
+        mode = gamelog.display_mode(path) if mtime else None
+        self.mode_seen = (mtime, mode)
+        names = {"fullscreen": "Fullscreen", "borderless": "Windowed Fullscreen"}
+        self.mode_warning = names.get(mode)
+        if self.win is not None:
+            self.run_info.set_tooltip_text(
+                f"The game's display mode is {self.mode_warning}, so the game covers the bar.\n"
+                "In the game: Options → Graphics → Display Mode: Windowed. PoE Bar then puts the game "
+                "above the bar, without a border." if self.mode_warning else None)
+            if self.mode_warning:
+                self.run_info.add_css_class("warn")
+            else:
+                self.run_info.remove_css_class("warn")
 
     def stop_gamelog(self):
         if self.follower is not None:
@@ -2121,7 +2297,8 @@ class PoeBar(Gtk.Application):
             if game == "poe1" and area[2] == "lab":
                 links.append(("Lab layout", LAB_LAYOUT, "Today's Labyrinth layout (poelab)"))
             for label, url, tip in links:
-                b = Gtk.Button(label=label)
+                b = Gtk.Button()
+                b.set_child(self.site_label(label, url))
                 b.add_css_class("range")
                 b.set_tooltip_text(tip)
                 b.connect("clicked", self.on_link, url)
@@ -2153,6 +2330,9 @@ class PoeBar(Gtk.Application):
             parts.append(f"☠ {st.deaths}")
         if run is not None and run.active_since is None and st.area and st.area[2] in ("town", "hideout"):
             parts.insert(0, "paused")
+        self.check_display_mode()
+        if self.mode_warning:
+            parts = [f"⚠ Game in {self.mode_warning}: set Display Mode to Windowed"]
         self.run_info.set_label(" · ".join(parts))
         if self.layers.get_visible_child_name() == "guide":
             self.tick_guide()

@@ -5,6 +5,9 @@ What it sends to KWin over the session D-Bus, nothing else:
   org.kde.kwin.Scripting.loadScript(<file>, "poe-bar-layout")  load the layout script
   org.kde.kwin.Scripting.start()                              start loaded scripts
   org.kde.kglobalaccel.Component.invokeShortcut(<name>)       show / hide / close the browser
+  on quit: unloadScript("poe-bar-layout"), then loadScript(<poe-restore.js>, "poe-bar-restore"),
+  start() and, half a second later, unloadScript("poe-bar-restore"): maximizes the game
+  again and closes the overlay browser
 To find the main display it runs `kscreen-doctor -j` once (read only) and takes
 the enabled output with priority 1, unless config.json names a "monitor".
 On quit it unloads the script again. The script itself is
@@ -14,6 +17,7 @@ src/poe_bar/kwin/poe-layout.js; the filled-in copy it loads is written to
 import json
 import os
 import subprocess
+import time
 
 from ..config import CACHE_DIR
 
@@ -23,7 +27,9 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
 SCRIPT_NAME = "poe-bar-layout"
+RESTORE_NAME = "poe-bar-restore"
 TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kwin", "poe-layout.js")
+RESTORE = os.path.join(os.path.dirname(TEMPLATE), "poe-restore.js")
 GENERATED = os.path.join(CACHE_DIR, "kwin", "poe-layout.js")
 OLD_INSTALLED = "poe-layout"  # the hand-installed script of the first version
 ACTIONS = {"toggle": "PoEBarToggleBrowser", "show": "PoEBarShowBrowser",
@@ -110,6 +116,7 @@ class KWinLayout:
             return False
 
     def stop(self):
+        """Unload the layout, then give the game the whole monitor again (poe-restore.js)."""
         if not self.loaded:
             return
         try:
@@ -117,6 +124,15 @@ class KWinLayout:
         except Exception:
             pass
         self.loaded = False
+        try:
+            self._scripting("unloadScript", GLib.Variant("(s)", (RESTORE_NAME,)), "(b)")
+            (sid,) = self._scripting("loadScript", GLib.Variant("(ss)", (RESTORE, RESTORE_NAME)), "(i)")
+            if sid >= 0:
+                self._scripting("start", None, "()")
+                time.sleep(0.5)  # it runs once; then remove it again
+            self._scripting("unloadScript", GLib.Variant("(s)", (RESTORE_NAME,)), "(b)")
+        except Exception as e:
+            print(f"poe-bar: could not maximize the game again: {e}")
 
     def invoke(self, action):
         """Trigger one of the script's shortcuts (show / hide / toggle / close the browser)."""

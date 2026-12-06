@@ -13,7 +13,8 @@
 //
 // What it does, and nothing else:
 //   * Path of Exile 1/2 (Steam window classes steam_app_238960 / steam_app_2694490):
-//     no border, no fullscreen, placed at the top of OUTPUT, height = monitor - BAR_HEIGHT
+//     no border, no fullscreen, not maximized (poe-restore.js maximizes it when the bar
+//     quits), placed at the top of OUTPUT, height = monitor - BAR_HEIGHT
 //   * the PoE Bar (class local.poebar, title "PoE Bar"): the strip below the game,
 //     hidden from taskbar, pager and window switcher
 //   * the overlay browser (class local.poebar.browser): exactly over the game, kept above
@@ -55,8 +56,11 @@ function apply(w) {
     if (!t || w.fullScreen) return;
     if (isBrowser(w) && !w.keepAbove) w.keepAbove = true;
     const f = w.frameGeometry;
-    if (f.x !== t.x || f.y !== t.y || f.width !== t.width || f.height !== t.height)
+    if (f.x !== t.x || f.y !== t.y || f.width !== t.width || f.height !== t.height) {
+        // a maximized game (left so by poe-restore.js) keeps its size: un-maximize first
+        if (isGame(w)) w.setMaximize(false, false);
         w.frameGeometry = t;
+    }
 }
 
 function hook(w) {

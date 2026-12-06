@@ -173,6 +173,13 @@ class SettingsWindow(Gtk.Window):
         self.add_row("Animations", self.anim,
                      self.hint("Short effects every 16–31 s (≈ 0.5 % of one CPU core). Off: 0 %."))
 
+        # --- site icons on the link buttons
+        self.sicons = Gtk.Switch(active=bool(app.config.get("site_icons", True)))
+        self.sicons.set_halign(Gtk.Align.START)
+        self.sicons.connect("notify::active", lambda sw, _p: self.app.set_site_icons(sw.get_active()))
+        self.add_row("Site icons", self.sicons,
+                     self.hint("Each site's icon on its link button, fetched once from that site and cached."))
+
         # --- game log (run panel)
         self.glog = Gtk.Switch(active=bool(app.config.get("game_log", True)))
         self.glog.set_halign(Gtk.Align.START)
@@ -193,7 +200,7 @@ class SettingsWindow(Gtk.Window):
         grow.append(self.gopt)
         self.add_row("Zone guide", grow,
                      self.hint("Route, rewards (uncut gems, books, recipes) and speedrun timer per zone. "
-                               "Data: Exile UI (MIT)."))
+                               "Data: Exile UI and, for PoE 2, domistae's PoE2 Guide (both MIT)."))
         mrow = Gtk.Box(spacing=10)
         self.gmode = Gtk.DropDown.new_from_strings(["League start (no gear)", "Twink (with gear)"])
         self.gmode.set_selected(0 if app.config.get("guide_leaguestart", True) else 1)
@@ -207,8 +214,18 @@ class SettingsWindow(Gtk.Window):
         self.gbandit.set_tooltip_text("PoE 1 only, act 2")
         self.gbandit.connect("notify::selected",
                              lambda dd, _p: self.set_guide("guide_bandit", self.bandits[dd.get_selected()]))
+        self.gsources = ["domistae", "exileui"]
+        self.gsource = Gtk.DropDown.new_from_strings(["PoE 2: checklist with visual cues (domistae)",
+                                                      "PoE 2: compass route (Exile UI)"])
+        want = app.config.get("guide_source_poe2", "domistae")
+        self.gsource.set_selected(self.gsources.index(want) if want in self.gsources else 0)
+        self.gsource.set_tooltip_text("domistae's PoE2 Guide: steps, rewards, tips and the patch's visual cues per zone.\n"
+                                      "Exile UI: compass directions per zone. The mode and bandit choice apply to Exile UI.")
+        self.gsource.connect("notify::selected",
+                             lambda dd, _p: self.set_guide("guide_source_poe2", self.gsources[dd.get_selected()]))
         mrow.append(self.gmode)
         mrow.append(self.gbandit)
+        mrow.append(self.gsource)
         self.add_row("Guide route", mrow)
 
         # --- where links open (PC edition; the AppImage always uses the default browser)

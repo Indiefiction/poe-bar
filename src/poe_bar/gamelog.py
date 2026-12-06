@@ -237,6 +237,45 @@ def find_log(game, exe_pids=(), override=None):
     return max(found, key=os.path.getmtime) if found else None
 
 
+CONFIG_FILES = {"poe1": "production_Config.ini", "poe2": "poe2_production_Config.ini"}
+APP_IDS = {"poe1": "238960", "poe2": "2694490"}
+
+
+def game_config(game, log_path):
+    """Path of the game's own settings file (read only), or None.
+
+    Steam/Proton keeps it in the game's Wine prefix next to the library the game is in
+    (steamapps/compatdata/<appid>/pfx/…/Documents/My Games/<game>/); on Windows it is in
+    Documents/My Games/<game>/."""
+    name = os.path.join("My Games", GAME_DIRS[game], CONFIG_FILES[game])
+    if os.name == "nt":
+        p = os.path.join(os.path.expanduser("~"), "Documents", name)
+        return p if os.path.isfile(p) else None
+    if not log_path:
+        return None
+    steamapps = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(log_path))))
+    p = os.path.join(steamapps, "compatdata", APP_IDS[game], "pfx", "drive_c", "users", "steamuser",
+                     "Documents", name)
+    return p if os.path.isfile(p) else None
+
+
+def display_mode(path):
+    """'fullscreen', 'borderless' or 'windowed' from the game's settings file, None if unknown."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read(256 * 1024)
+    except (OSError, TypeError):
+        return None
+    vals = dict(re.findall(r"(?m)^(fullscreen|borderless_windowed_fullscreen)=(\w+)", text))
+    if not vals:
+        return None
+    if vals.get("fullscreen") == "true":
+        return "fullscreen"
+    if vals.get("borderless_windowed_fullscreen") == "true":
+        return "borderless"
+    return "windowed"
+
+
 def _windows_default(game):
     """The usual install folders on Windows (Steam, the standalone client, Epic)."""
     pf = [os.environ.get(k) for k in ("ProgramFiles(x86)", "ProgramFiles")]

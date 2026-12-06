@@ -10,10 +10,10 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 
 ## Features
 
-- **Links for the running game:** Trade (current league), poe.ninja, poedb / poe2db, poe.re / poe2.re, FilterBlade, Craft of Exile, a wealth tracker (Wealthy Exile for PoE 1, Exiled Wealth for PoE 2), bug forum, Timeless and Cluster Jewel calculators, plus your own
+- **Links for the running game**, each with its site's icon: Trade (current league), poe.ninja, poedb / poe2db, poe.re / poe2.re, FilterBlade, Craft of Exile, a wealth tracker (Wealthy Exile for PoE 1, Exiled Wealth for PoE 2), bug forum, Timeless and Cluster Jewel calculators, plus your own
 - **Overlay browser:** a separate Firefox profile placed exactly over the game window; `Meta+Shift+B` shows or hides it
 - **Run panel:** reads the game's own `logs/Client.txt` (read only): current area and area level, a run timer that pauses in town and hideout, deaths, maps and average time per session, and links to the wiki, the PoE 1 leveling route or the Labyrinth layout depending on where you are
-- **Zone guide (second layer):** in the campaign the bar switches to a guide for the zone you are in, for PoE 1 and PoE 2: the fastest route with compass directions, the next zone, rewards (uncut gems, currency, books, permanent buffs, trials, crafting recipes, PoE 1 quest gems for your class), bosses, area level against the recommended level, and a speedrun timer with splits per act and best times. Data from [Exile UI](https://github.com/Lailloken/Exile-UI) (MIT). Back to links and prices with *Market*, to the guide with *Guide ▸*.
+- **Zone guide (second layer):** in the campaign the bar switches to a guide for the zone you are in, for PoE 1 and PoE 2: the fastest route with compass directions, the next zone, rewards (uncut gems, currency, books, permanent buffs, trials, crafting recipes, PoE 1 quest gems for your class), bosses, area level against the recommended level, and a speedrun timer with splits per act and best times. For PoE 2 the route is by default the checklist of [domistae's PoE2 Guide](https://domistae.github.io/poe2-leveling/) (patch 0.5.5): steps with their rewards, tips, the zone's *visual cue* for finding the way and notes for the current league; it follows side trips (fetch a waypoint, come back) without skipping ahead. *Settings → Guide route* switches PoE 2 to Exile UI's compass route. Data from [Exile UI](https://github.com/Lailloken/Exile-UI) and [poe2-leveling](https://github.com/domistae/poe2-leveling) (both MIT). Back to links and prices with *Market*, to the guide with *Guide ▸*.
 - **Trade tool button:** starts Awakened PoE Trade or Exiled Exchange 2 so that their overlay lets clicks through and their web links open in the overlay browser
 - **Regex clipboard:** up to nine searches per game; click copies, right-click edits; warns above 250 characters
 - **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; *Chart ▸* or a click on a price card opens the chart layer: price history over 7 / 14 / 30 days or the league, low and high, all currencies to switch between
@@ -44,7 +44,7 @@ chmod +x PoE-Bar-*-x86_64.AppImage
 ./PoE-Bar-*-x86_64.AppImage
 ```
 
-It starts in the tray and shows the bar while PoE 1 or PoE 2 runs. In the game, set *Options → Graphics → Display mode* to **Windowed** and maximize the window. Opening the AppImage a second time opens the settings.
+It starts in the tray and shows the bar while PoE 1 or PoE 2 runs. In the game, set *Options → Graphics → Display mode* to **Windowed** and maximize the window. In *Windowed Fullscreen* or *Fullscreen* the game always takes the whole screen and covers the bar; the run panel then says so. Opening the AppImage a second time opens the settings.
 
 ### Windows (test build)
 
@@ -62,7 +62,7 @@ cd poe-bar
 ./poe-bar                               # normal use: appears once PoE is running
 ```
 
-In the game, set *Options → Graphics → Display mode* to **Windowed**. To start the bar with your desktop, create `~/.config/autostart/poe-bar.desktop` with `Exec=/path/to/poe-bar`.
+In the game, set *Options → Graphics → Display mode* to **Windowed** (KWin then removes the border and puts the game above the bar; *Windowed Fullscreen* always covers the whole screen). The ⏻ button quits the bar and maximizes the game again. To start the bar with your desktop, create `~/.config/autostart/poe-bar.desktop` with `Exec=/path/to/poe-bar`.
 
 ### Command line
 
@@ -117,6 +117,7 @@ src/poe_bar/
   gamelog.py                reads the game's Client.txt for the run panel (read only)
   guide.py                  zone guide: route, rewards, progress, speedrun timer
   data/exile-ui/            guide data from Exile UI (MIT), unchanged; see SOURCE.md
+  data/poe2-leveling/       PoE 2 campaign checklist from domistae's PoE2 Guide (MIT), unchanged; see SOURCE.md
   shims/xdg-open            hands web links of the trade tools to the bar
   economy.py                poe.ninja client (one request per refresh)
   chart.py                  price history chart
@@ -126,7 +127,7 @@ src/poe_bar/
   layout/                   window layout backends (kwin, dock, none)
   kwin/poe-layout.js        KWin script, loaded at runtime
   assets/                   statue photos (CC BY 2.0)
-tools/update-guides.py      fetches the guide data from Exile UI (by hand, pinned commit)
+tools/update-guides.py      fetches the guide data from Exile UI and poe2-leveling (by hand, pinned commits)
 packaging/build-appimage.sh builds the AppImage in a clean Arch root (see PLAN-AppImage.md)
 packaging/tests/            test runs in an invisible nested KWin and in other distributions
 docs/                       project page (GitHub Pages)
@@ -157,7 +158,7 @@ Bug reports and ideas are welcome as issues. See [CONTRIBUTING.md](CONTRIBUTING.
 ## License and credits
 
 - Code: [MIT](LICENSE)
-- Zone guide data: Exile UI, MIT
+- Zone guide data: Exile UI and poe2-leveling (domistae), MIT
 - Statue photos: ketrin1407 via Wikimedia Commons, CC BY 2.0
 - AppImage: bundled libraries under their own licenses (LGPL, PSF, Apache 2.0, MIT, …), Noto Serif fonts (OFL 1.1); all license texts are inside the AppImage
 - Currency data: poe.ninja; currency icons © Grinding Gear Games, loaded at runtime and not redistributed

@@ -19,6 +19,10 @@ The history of *Diane* follows the notice "Henri Lombard, Diane" by the Académi
 
 The route, area list and PoE 1 quest gem rewards of the zone guide come from **[Exile UI](https://github.com/Lailloken/Exile-UI)** by Lailloken (formerly Lailloken UI), MIT license, copyright (c) 2022 Lailloken. The files are unchanged copies from one pinned commit; `SOURCE.md` in that folder lists the commit, the original paths and SHA-256 sums, and `LICENSE.md` there is Exile UI's license. `tools/update-guides.py` fetches a newer version. PoE Bar draws Exile UI's icons as words and arrows; no images are copied.
 
+## PoE 2 campaign checklist (`src/poe_bar/data/poe2-leveling/`)
+
+For PoE 2 the guide's default route is the campaign checklist of **[PoE2 Guide](https://github.com/domistae/poe2-leveling)** by domistae ([live site](https://domistae.github.io/poe2-leveling/)), MIT license, copyright (c) 2026 domistae: the steps, rewards, tips, visual cues and league notes of Acts I–IV and the interludes. The act pages are unchanged copies from one pinned commit; `SOURCE.md` in that folder lists the commit, the original paths and SHA-256 sums, and `LICENSE.md` there is its license. PoE Bar reads only the guide text from them (no styles, scripts or images) and `tools/update-guides.py poe2-leveling` fetches a newer version.
+
 ## Fonts
 
 The bar uses **Noto Serif** and **Noto Serif Display**, copyright 2022 The Noto Project Authors, [SIL Open Font License 1.1](https://openfontlicense.org). The source edition takes them from the system. The AppImage bundles the regular, medium and bold styles with italics unchanged, together with the license text (`poe_bar/fonts/OFL.txt`). The project page uses system fonts only and loads nothing from other hosts.
@@ -27,6 +31,7 @@ The bar uses **Noto Serif** and **Noto Serif Display**, copyright 2022 The Noto 
 
 - **Rates:** [poe.ninja](https://poe.ninja), fetched at runtime
 - **Currency icons:** © Grinding Gear Games, loaded at runtime from the official CDN `web.poecdn.com`; not included in the repository or any package
+- **Site icons** on the link buttons: © their sites' owners, loaded at runtime from each site; not included in the repository or any package
 
 ## Runtime libraries
 

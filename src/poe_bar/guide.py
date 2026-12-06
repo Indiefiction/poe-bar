@@ -7,10 +7,17 @@ guide is a list of pages per act; each page says what to do in one zone to get
 through it quickly (compass directions, bosses, quests) and which optional
 rewards are there (uncut gems, currency, books, trials, crafting recipes).
 
+For PoE 2 there is a second route: the campaign checklist of domistae's PoE2 Guide
+(https://github.com/domistae/poe2-leveling, MIT license), unchanged copies of its
+act pages in data/poe2-leveling/. It is a list of zone blocks with steps, rewards,
+tips, the patch's "visual cues" for finding the way, and league notes. The
+Checklist class follows it like the Guide follows Exile UI's pages.
+
 Nothing here touches the game. The guide follows the zone changes PoE Bar already
 reads from the game's log file (gamelog.py); its page and the speedrun timer are
 kept in ~/.cache/poe-bar/guide.json. The parser is plain Python without GTK.
 """
+import html.parser
 import json
 import os
 import re
@@ -20,6 +27,7 @@ from .config import CACHE_DIR, load_json, save_json
 from .gamelog import area_kind
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "exile-ui")
+CHECKLIST_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "poe2-leveling")
 STATE_PATH = os.path.join(CACHE_DIR, "guide.json")
 FIRST_AREA = {"poe1": "1_1_1", "poe2": "g1_1"}  # a new character starts here
 ACT_NAMES = {
@@ -348,6 +356,339 @@ class Guide:
                 "bosses": bosses, "quests": quests}
 
 
+# ---------- PoE 2 campaign checklist (domistae/poe2-leveling) ----------
+
+CHECKLIST_FILES = ("act1.html", "act2.html", "act3.html", "act4.html", "interludes.html")
+# zone names of the checklist that Exile UI's area list spells differently
+CHECKLIST_ALIASES = {"trial chaos": ["g3_10_airlock"]}  # Exile UI: "temple of chaos"
+SEG_COLOURS = {
+    "npc": "#e0b85a", "boss": "#e8806e", "item": "#e9d9a6", "strong": "#ffffff",
+    "reward": CURRENCY, "reward-gem": GEM, "reward-perm": "#f2c14e", "reward-craft": "#b7a4e0",
+    "reward-asc": "#d9a35b", "reward-optional": "#9fb6cf",
+}
+REWARD_LABELS = {"reward-gem": "gem", "reward-perm": "permanent", "reward-craft": "recipe",
+                 "reward-asc": "ascendancy", "reward-optional": "optional"}
+
+
+def _norm(name):
+    """'The Grelwood (Return)' -> 'grelwood'; 'Cemetery of the Eternals' -> 'cemetery eternals'."""
+    n = re.sub(r"\(.*?\)|—.*$", "", name.lower())
+    n = re.sub(r"[^a-z' ]", " ", n)
+    return " ".join(w for w in n.split() if w not in ("the", "of"))
+
+
+class _ChecklistParser(html.parser.HTMLParser):
+    """Reads the zone blocks out of one act page (inside <main>).
+
+    A block is {"name", "flags": [WAYPOINT, TOWN, …], "lvl", "items": [item]}; an item is
+    {"kind": step | optional | tip | cue | warning | change | league, "league": key,
+    "label": text, "segs": [(class, text)]}. Segment classes: text, npc, boss, loc, item,
+    strong, reward(-gem/-perm/-craft/-asc/-optional)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.blocks = []
+        self.stack = []      # one role per open element
+        self.in_main = False
+        self.item = None     # the step or note being read
+        self.head = None     # the zone header being read
+
+    def role(self, tag, cls, attrs):
+        if tag == "main":
+            return "main"
+        if not self.in_main:
+            return None
+        if tag in ("button", "svg", "script", "style"):
+            return "ignore"
+        if tag == "div":
+            if "zone-header" in cls:
+                return "header"
+            if "step" in cls and "step-check" not in cls and "step-content" not in cls:
+                return "step"
+            if "note" in cls:
+                return "note"
+            if "step-check" in cls:
+                return "ignore"
+            return None
+        if tag == "span":
+            for c in ("npc", "boss", "loc", "item", "skip", "label", "cue-title", "lvl", "wp", "frag", "map"):
+                if c in cls:
+                    return c
+            if "reward-tag" in cls:
+                sub = [c for c in cls if c in ("gem", "perm", "craft", "asc", "optional")]
+                return "reward-" + sub[0] if sub else "reward"
+        if tag in ("strong", "b"):
+            return "strong"
+        return None
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("br", "img", "input", "meta", "link", "hr"):
+            return
+        a = dict(attrs)
+        cls = (a.get("class") or "").split()
+        r = self.role(tag, cls, a)
+        if r == "main":
+            self.in_main = True
+        elif r == "header":
+            self.head = {"name": "", "flags": [], "lvl": None, "items": []}
+        elif r == "step":
+            self.item = {"kind": "step", "league": None, "label": "", "segs": []}
+        elif r == "note":
+            kind = next((c for c in cls if c in ("tip", "cue", "warning", "change", "league")), "tip")
+            self.item = {"kind": kind, "league": a.get("data-league"), "label": "", "segs": []}
+        self.stack.append(r)
+
+    def handle_endtag(self, tag):
+        if tag in ("br", "img", "input", "meta", "link", "hr") or not self.stack:
+            return
+        r = self.stack.pop()
+        if r == "main":
+            self.in_main = False
+        elif r == "header" and self.head is not None:
+            self.head["name"] = re.sub(r"\s+", " ", self.head["name"]).strip(" ⚠")
+            self.blocks.append(self.head)
+            self.head = None
+        elif r in ("step", "note") and self.item is not None:
+            if self.item["kind"] == "step" and any(c == "skip" for c, _t in self.item["segs"]):
+                self.item["kind"] = "optional"
+            self.item["segs"] = [(c, t) for c, t in self.item["segs"] if c != "skip"]
+            if self.blocks and (self.item["segs"] or self.item["label"]):
+                self.blocks[-1]["items"].append(self.item)
+            self.item = None
+
+    def handle_data(self, data):
+        if not self.in_main or "ignore" in self.stack:
+            return
+        if self.head is not None:
+            after = self.stack[len(self.stack) - self.stack[::-1].index("header"):]
+            inner = next((r for r in reversed(after) if r), None)
+            if inner == "lvl":
+                self.head["lvl"] = data.strip()
+            elif inner in ("wp", "frag", "map"):
+                self.head["flags"].append(data.strip())
+            elif inner is None:
+                self.head["name"] += data
+            return
+        if self.item is None:
+            return
+        top = max(i for i, r in enumerate(self.stack) if r in ("step", "note"))
+        inner = next((r for r in reversed(self.stack[top + 1:]) if r), "text")
+        if inner == "label":
+            self.item["label"] += data
+            return
+        if inner == "cue-title":
+            inner = "strong"
+        text = re.sub(r"\s+", " ", data)
+        if not text:
+            return
+        segs = self.item["segs"]
+        if segs and segs[-1][0] == inner:
+            segs[-1] = (inner, segs[-1][1] + text)
+        else:
+            segs.append((inner, text))
+
+
+class ChecklistData:
+    """The PoE 2 campaign checklist: zone blocks in route order, with the area codes they belong to."""
+
+    def __init__(self, areas):
+        self.areas = areas  # GuideData.areas of PoE 2
+        by_name = {}
+        acts = {}
+        for code, info in areas.items():
+            by_name.setdefault(_norm(info["name"]), []).append(code)
+            acts.setdefault(info["act"], []).append(code)
+        self.blocks = []
+        for fi, fname in enumerate(CHECKLIST_FILES):
+            p = _ChecklistParser()
+            with open(os.path.join(CHECKLIST_DATA, fname), encoding="utf-8") as f:
+                p.feed(f.read())
+            p.close()
+            for bi, b in enumerate(p.blocks):
+                if fname == "interludes.html":
+                    # one block per interlude; every zone of that interlude belongs to it
+                    m = re.match(r"interlude 5\.(\d)", b["name"].lower())
+                    if m:
+                        act = 3 + int(m.group(1))
+                        codes = acts.get(act, [])
+                    elif "endgame" in b["name"].lower() or "maps" in b["name"].lower():
+                        act, codes = 7, acts.get(7, [])
+                    else:
+                        act, codes = 6, []
+                else:
+                    act = fi
+                    key = _norm(b["name"])
+                    codes = CHECKLIST_ALIASES.get(key) or [c for c in by_name.get(key, []) if areas[c]["act"] == act]
+                # zones the block's steps name ("Enter Grim Tangle → take WP → return"): side trips
+                mentions = set()
+                for it in b["items"]:
+                    if it["kind"] in ("step", "optional"):
+                        for cls, text in it["segs"]:
+                            if cls == "loc":
+                                mentions.update(c.lower() for c in by_name.get(_norm(text), [])
+                                                if areas[c]["act"] == act)
+                b.update(act=act, codes=[c.lower() for c in codes], mentions=mentions,
+                         town=any(c.endswith("town") for c in codes) and fname != "interludes.html")
+                self.blocks.append(b)
+
+
+class Checklist:
+    """Where the player is in the checklist, following the zone changes of the game log.
+
+    Entering a zone moves to the next block of that zone (forward); a town only counts
+    when its block comes next, so a portal to town for selling keeps the block. Zones
+    the checklist does not name (side areas, hideout) keep it too. Only after several
+    unknown areas in a row does it look the zone up from the start (live play only).
+
+    Side trips: a zone the current block's steps name (a waypoint to fetch, then back)
+    keeps the block. If that zone is also the next block's, the checklist moves on but
+    goes back when the player returns to the zone they came from."""
+
+    RESYNC_AFTER = 3
+
+    def __init__(self, data, optionals=True):
+        self.data = data
+        self.optionals = optionals
+        self.pos = 0
+        self.synced = False
+        self.misses = 0
+        self.came_from = None  # block left for a zone it named (to go back on return)
+        self.side_done = set()  # blocks already seen on such a trip (skipped as "next")
+
+    def next_coded(self, pos):
+        """The next block with a zone, past blocks already seen on a side trip."""
+        for p in range(pos + 1, len(self.data.blocks)):
+            if self.data.blocks[p]["codes"] and p not in self.side_done:
+                return p
+        return None
+
+    def on_area(self, code, live):
+        a = code.lower()
+        blocks = self.data.blocks
+        if not blocks:
+            return False
+        cur = blocks[self.pos]
+        new = self.pos
+        if a == FIRST_AREA["poe2"] and cur["act"] > 0:
+            new = 0  # a new character
+        elif a in cur["codes"]:
+            pass
+        elif not self.synced:
+            hit = [p for p, b in enumerate(blocks) if a in b["codes"]]
+            if not hit:
+                return False
+            new = hit[0]
+        elif a.endswith("town") and not any(a in b["codes"] and not b["town"] for b in blocks):
+            nxt = self.next_coded(self.pos)
+            if nxt is None or a not in blocks[nxt]["codes"]:
+                return False  # a detour to town: keep the block
+            new = nxt
+        elif self.came_from is not None and a in blocks[self.came_from]["codes"]:
+            self.side_done.add(self.pos)  # back from a side trip
+            self.pos, self.came_from, self.misses = self.came_from, None, 0
+            return True
+        else:
+            nxt = self.next_coded(self.pos)
+            soon = range(self.pos + 1, (nxt if nxt is not None else self.pos) + 1)
+            if a in cur["mentions"] and not any(a in blocks[p]["codes"] for p in soon):
+                return False  # a side trip the block's steps name
+            ahead = [p for p in range(self.pos + 1, len(blocks)) if a in blocks[p]["codes"]]
+            if ahead:
+                new = ahead[0]
+                if a in cur["mentions"]:
+                    self.came_from = self.pos
+                    self.misses, self.synced = 0, True
+                    changed, self.pos = new != self.pos, new
+                    return changed
+            else:
+                self.misses += 1
+                if not (live and self.misses >= self.RESYNC_AFTER):
+                    return False
+                before = [p for p in range(self.pos) if a in blocks[p]["codes"]]
+                if not before:
+                    return False
+                new = before[-1]
+        self.misses, self.synced, self.came_from = 0, True, None
+        self.side_done.clear()
+        changed = new != self.pos
+        self.pos = new
+        return changed
+
+    def step(self, delta):
+        self.came_from = None
+        self.side_done.clear()
+        self.pos = max(0, min(len(self.data.blocks) - 1, self.pos + delta))
+
+    def block(self, offset=0):
+        p = self.pos + offset
+        return self.data.blocks[p] if 0 <= p < len(self.data.blocks) else None
+
+    def zone_code(self, block):
+        """The area a block is about (its first code), for the zone card."""
+        return block["codes"][0] if block and block["codes"] else None
+
+    @staticmethod
+    def segs_markup(segs):
+        out = []
+        for cls, text in segs:
+            t = esc(text)
+            if cls == "loc":
+                out.append(f'<span foreground="#ffffff" weight="bold">{t}</span>')
+            elif cls in SEG_COLOURS:
+                out.append(f'<span foreground="{SEG_COLOURS[cls]}">{t}</span>')
+            else:
+                out.append(t)
+        return re.sub(r"\s{2,}", " ", "".join(out)).strip()
+
+    def render(self, block, league=""):
+        """[(kind, markup)] of a block: visual cue first, then steps with their tips, notes."""
+        if block is None:
+            return []
+        slug = re.sub(r"[^a-z0-9]+", "-", (league or "").lower()).strip("-")
+        cues, rows = [], []
+        for it in block["items"]:
+            kind = it["kind"]
+            if kind == "optional" and not self.optionals:
+                continue
+            mk = self.segs_markup(it["segs"])
+            label = esc(it["label"].strip())
+            if kind == "cue":
+                cues.append(("cue", '<span foreground="#9fd0e8">Look for:</span> ' + mk))
+            elif kind in ("step", "optional"):
+                rows.append((kind, mk))
+            elif kind == "tip":
+                rows.append(("hint", mk))
+            elif kind == "league":
+                if not it["league"] or it["league"] not in slug:
+                    continue  # only for a league that is not the one played
+                name = title(it["league"].replace("-", " "))
+                rows.append(("info", f'<span foreground="#b7a4e0">{esc(name)} only:</span> {mk}'))
+            elif kind == "warning":
+                rows.append(("info", f'<span foreground="#e8806e">⚠</span> {mk}'))
+            else:  # change: what the current patch changed
+                rows.append(("info", (f'<span foreground="#e0b85a">{label}:</span> ' if label else "") + mk))
+        return cues + rows
+
+    def facts(self, block):
+        """{"rewards": [(label, colour, n, optional)], "bosses": [...]} of a block."""
+        rewards, bosses = OrderedDict(), []
+        if block is None:
+            return {"rewards": [], "bosses": []}
+        for it in block["items"]:
+            if it["kind"] not in ("step", "optional") or (it["kind"] == "optional" and not self.optionals):
+                continue
+            opt = it["kind"] == "optional"
+            for cls, text in it["segs"]:
+                text = text.strip()
+                if cls.startswith("reward") and text and text != "WP":
+                    n, all_opt, col = rewards.get(text, (0, True, SEG_COLOURS.get(cls, CURRENCY)))
+                    rewards[text] = (n + 1, all_opt and (opt or cls == "reward-optional"), col)
+                elif cls == "boss" and text and text not in bosses:
+                    bosses.append(text)
+        return {"rewards": [(label, col, n, opt) for label, (n, opt, col) in rewards.items()],
+                "bosses": bosses}
+
+
 class Speedrun:
     """Campaign timer with splits per act.
 
@@ -467,6 +808,18 @@ class GuideSession:
             self.guide.set_page(st["page"])
             self.guide.synced = True
         self.guide_last = st.get("guide_last", 0)  # time of the last zone change the guide has handled
+        # PoE 2: domistae's campaign checklist, followed alongside Exile UI's pages
+        self.checklist = None
+        if game == "poe2":
+            try:
+                self.checklist = Checklist(ChecklistData(self.data.areas), settings.get("guide_optionals", True))
+            except (OSError, ValueError):
+                self.checklist = None
+        if self.checklist is not None and "checklist" in st:
+            cs = st["checklist"]
+            self.checklist.pos = max(0, min(len(self.checklist.data.blocks) - 1, int(cs.get("pos", 0))))
+            self.checklist.synced = bool(cs.get("synced"))
+        self.source = settings.get("guide_source_poe2", "domistae")
         self.speedrun = Speedrun(self.data, st.setdefault("timer", {}))
         self.seen = (None, 0)  # (log session id, number of events already handled)
 
@@ -482,6 +835,8 @@ class GuideSession:
         for ev in logstate.events[n:]:
             if ev[0] == "area" and ev[1] > self.guide_last:
                 self.guide.on_area(ev[2], live)
+                if self.checklist is not None:
+                    self.checklist.on_area(ev[2], live)
                 self.guide_last = ev[1]
                 changed = True
             changed |= self.speedrun.feed(ev)
@@ -495,10 +850,20 @@ class GuideSession:
         self.guide.optionals = settings.get("guide_optionals", True)
         self.guide.bandit = settings.get("guide_bandit", "none")
         self.guide.build()
+        if self.checklist is not None:
+            self.checklist.optionals = self.guide.optionals
+        self.source = settings.get("guide_source_poe2", "domistae")
         self.save()
 
+    def uses_checklist(self):
+        """PoE 2 shows domistae's checklist unless the settings choose Exile UI's route."""
+        return self.checklist is not None and self.source != "exileui"
+
     def step(self, delta):
-        self.guide.step(delta)
+        if self.uses_checklist():
+            self.checklist.step(delta)
+        else:
+            self.guide.step(delta)
         self.save()
 
     def pause(self, t):
@@ -511,6 +876,8 @@ class GuideSession:
         if page is not None:
             st["page"] = page
         st["guide_last"] = self.guide_last
+        if self.checklist is not None:
+            st["checklist"] = {"pos": self.checklist.pos, "synced": self.checklist.synced}
         st["timer"] = self.speedrun.s
         save_json(STATE_PATH, self.all_state)
 
