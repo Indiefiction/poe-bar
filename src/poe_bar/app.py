@@ -72,7 +72,6 @@ LINKS = {
          "Wealth tracker for PoE 2: your stash's worth (PoE login and a small Windows scanner;\n"
          "PoE 2 has no stash API yet)"),
         ("Bug Forum", "https://www.pathofexile.com/forum/view-forum/2214", "Bug Reports (PoE 2)"),
-        ("Timeless-Calc", "https://vilsol.github.io/timeless-jewels/tree", "Timeless jewel calculator (Vilsol)"),
     ],
 }
 
@@ -1377,7 +1376,8 @@ class PoeBar(Gtk.Application):
         root.append(self.layers)
 
         # link grid (takes the room the other sections leave)
-        self.links = Gtk.Grid(row_spacing=8, column_spacing=8, row_homogeneous=True, column_homogeneous=True)
+        # rows of equal height, each as wide as the whole block (see render_game)
+        self.links = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, homogeneous=True)
         self.links.set_hexpand(True)
         market.append(self.links)
 
@@ -1957,9 +1957,17 @@ class PoeBar(Gtk.Application):
             self.links.remove(child)
             child = nxt
         items = LINKS[g] + [tuple(x) for x in self.config.get(f"extra_links_{g}", [])]
-        # two rows while the names fit, otherwise three (PoE 1 has 9 links)
+        # two rows while the names fit, otherwise three. Every row spans the whole width and
+        # the buttons are spread evenly (11 links: 4, 4, 3; a shorter row gets wider buttons),
+        # so the block is always a full rectangle, without empty cells
         rows = 2 if len(items) <= (6 if self.tier in ("compact", "mini", "tiny") else 8) else 3
-        cols = -(-len(items) // rows)
+        rows = max(1, min(rows, len(items)))
+        per_row = [len(items) // rows + (1 if r < len(items) % rows else 0) for r in range(rows)]
+        row_boxes = []
+        for n in per_row:
+            rb = Gtk.Box(spacing=8, homogeneous=True)
+            self.links.append(rb)
+            row_boxes += [rb] * n
         for i, item in enumerate(items):
             label, url = item[0], item[1]
             tip = item[2] if len(item) > 2 else ""
@@ -1972,7 +1980,7 @@ class PoeBar(Gtk.Application):
             if tip:
                 b.set_tooltip_text(tip)
             b.connect("clicked", self.on_link, url)
-            self.links.attach(b, i % cols, i // cols, 1, 1)
+            row_boxes[i].append(b)
         name = TRADE_TOOLS[g][0]
         self.trade_btn.set_tooltip_text(f"Start {name} (price check overlay for {GAMES[g]['name']})")
         self.selected_id = None

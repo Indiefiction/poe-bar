@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Link buttons always form a full rectangle: the buttons are spread evenly over the rows and every row spans the whole width (11 links: 4, 4, 3), no empty cells
+- PoE 2: no Timeless jewel calculator link
 - PoE 2 checklist: the 0.5.5 note on the Verisium Anvil is left out in Clearfell (the first zone); Act 4, where the anvil is unlocked, still has it
 - Links: pob.cool (Path of Building in the browser) for PoE 1 and PoE 2
 - Quit button (⏻) in the main, chart and guide layer. On quit the KWin layout gives the game the whole monitor again (maximized, still without a border) and closes the overlay browser; when the bar starts again it un-maximizes the game and puts it above the bar.
