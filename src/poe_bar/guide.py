@@ -25,6 +25,7 @@ from collections import OrderedDict
 
 from .config import CACHE_DIR, load_json, save_json
 from .gamelog import area_kind
+from .i18n import T
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "exile-ui")
 CHECKLIST_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "poe2-leveling")
@@ -134,7 +135,9 @@ class GuideData:
 
     def act_name(self, act):
         names = ACT_NAMES[self.game]
-        return names[act] if 0 <= act < len(names) else f"Act {act + 1}"
+        name = names[act] if 0 <= act < len(names) else f"Act {act + 1}"
+        kind, _sp, num = name.partition(" ")
+        return T(kind + " {n}", n=num) if num.isdigit() else T(name)
 
     def area_name(self, code):
         a = self.areas.get(code.lower())
@@ -292,7 +295,7 @@ class Guide:
                 else:
                     text, col = ICONS.get(img, (img.replace("_", " "), "#c9ced5"))
                     if text:
-                        parts.append(f'<span foreground="{col}">{esc(text)}</span>')
+                        parts.append(f'<span foreground="{col}">{esc(T(text))}</span>')
             elif colour is not None:
                 col = COLOURS.get(colour, "#" + colour if re.fullmatch(r"[0-9a-fA-F]{6}", colour) else "#c9ced5")
                 word = word.replace("_", " ").replace("||", "→").strip()
@@ -300,7 +303,7 @@ class Guide:
                     parts.append(f'<span foreground="{col}">{esc(word)}</span>')
             elif quest is not None:
                 label, col = QUEST_ITEMS.get(quest, (quest.replace("_", " "), "#e0b85a"))
-                parts.append(f'<span foreground="{col}">{esc(label)}</span>')
+                parts.append(f'<span foreground="{col}">{esc(T(label))}</span>')
             elif lvl is not None:
                 parts.append(f'<span foreground="#8e939a">(Lv {esc(lvl)})</span>')
             elif area is not None:
@@ -330,6 +333,7 @@ class Guide:
         bosses, quests = [], []
         base = ASCENDANCY.get((char_class or "").lower(), (char_class or "").lower()) or None
         def add(label, col, opt):
+            label = T(label)
             n, all_opt, _c = rewards.get(label, (0, True, col))
             rewards[label] = (n + 1, all_opt and opt, col)
 
@@ -662,7 +666,7 @@ class Checklist:
             mk = self.segs_markup(it["segs"])
             label = esc(it["label"].strip())
             if kind == "cue":
-                cues.append(("cue", '<span foreground="#9fd0e8">Look for:</span> ' + mk))
+                cues.append(("cue", f'<span foreground="#9fd0e8">{esc(T("Look for:"))}</span> ' + mk))
             elif kind in ("step", "optional"):
                 rows.append((kind, mk))
             elif kind == "tip":
@@ -671,7 +675,7 @@ class Checklist:
                 if not it["league"] or it["league"] not in slug:
                     continue  # only for a league that is not the one played
                 name = title(it["league"].replace("-", " "))
-                rows.append(("info", f'<span foreground="#b7a4e0">{esc(name)} only:</span> {mk}'))
+                rows.append(("info", f'<span foreground="#b7a4e0">{esc(T("{league} only:", league=name))}</span> {mk}'))
             elif kind == "warning":
                 rows.append(("info", f'<span foreground="#e8806e">⚠</span> {mk}'))
             else:  # change: what the current patch changed

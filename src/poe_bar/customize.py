@@ -11,6 +11,8 @@ Every change is applied to the bar at once and saved (config "layout", "module_s
 """
 import gi
 
+from .i18n import T
+
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, GObject, Gtk  # noqa: E402
@@ -20,13 +22,14 @@ HIDDEN = "hidden"
 
 class CustomizeWindow(Gtk.Window):
     def __init__(self, app):
-        super().__init__(title="PoE Bar – Customize")
+        super().__init__(title=T("PoE Bar – Customize"))
         from .app import LAYERS, MODULES, SIZE_MAX, SIZE_MIN
         self.app, self.MODULES, self.LAYERS = app, MODULES, LAYERS
         self.SIZE_MIN, self.SIZE_MAX = SIZE_MIN, SIZE_MAX
         self.add_css_class("settings")
         self.set_default_size(1180, -1)
-        self.columns = [(key, f"{label} layer") for key, label in LAYERS] + [(HIDDEN, "Hidden")]
+        self.columns = [(key, T("{layer} layer", layer=T(label))) for key, label in LAYERS] + [(HIDDEN, T("Hidden"))]
+        self.short = [T(label) for _k, label in LAYERS] + [T("Hidden")]  # for the layer menus
         self.lay = {k: list(v) for k, v in app.bar_layout().items()}
         self.lay[HIDDEN] = app.hidden_modules()
         self.sizes = {mid: app.module_size(mid) for mid in MODULES}
@@ -36,10 +39,10 @@ class CustomizeWindow(Gtk.Window):
         for m in (box.set_margin_start, box.set_margin_end, box.set_margin_top, box.set_margin_bottom):
             m(20)
         self.set_child(box)
-        title = Gtk.Label(label="Customize the bar", xalign=0)
+        title = Gtk.Label(label=T("Customize the bar"), xalign=0)
         title.add_css_class("set-title")
         box.append(title)
-        hint = Gtk.Label(xalign=0, wrap=True, label=(
+        hint = Gtk.Label(xalign=0, wrap=True, label=T(
             "Each layer lists its parts from left to right. Drag a part to another place, into "
             "another layer or to Hidden; or use ◀ ▶ and its layer menu. Size: wider or narrower than "
             "the automatic width. Parts marked “stays” keep their layer. Changes apply at once."))
@@ -75,12 +78,12 @@ class CustomizeWindow(Gtk.Window):
         self.statues = Gtk.Switch(active=bool(app.config.get("statues", True)))
         self.statues.set_valign(Gtk.Align.CENTER)
         self.statues.connect("notify::active", lambda *_: self.apply())
-        sl = Gtk.Label(label="Statues at both ends (on wide screens)", xalign=0)
+        sl = Gtk.Label(label=T("Statues at both ends (on wide screens)"), xalign=0)
         sl.set_hexpand(True)
-        reset = Gtk.Button(label="Reset to default")
+        reset = Gtk.Button(label=T("Reset to default"))
         reset.add_css_class("range")
         reset.connect("clicked", self.on_reset)
-        close = Gtk.Button(label="Close")
+        close = Gtk.Button(label=T("Close"))
         close.add_css_class("range")
         close.connect("clicked", lambda *_: self.close())
         for w in (self.statues, sl, reset, close):
@@ -109,12 +112,12 @@ class CustomizeWindow(Gtk.Window):
         for mm in (outer.set_margin_start, outer.set_margin_end, outer.set_margin_top, outer.set_margin_bottom):
             mm(6)
         top = Gtk.Box(spacing=6)
-        name = Gtk.Label(label=m["name"], xalign=0, wrap=True)
+        name = Gtk.Label(label=T(m["name"]), xalign=0, wrap=True)
         name.set_hexpand(True)
-        name.set_tooltip_text("Drag to move" + ("; stays in this layer" if locked else ""))
+        name.set_tooltip_text(T("Drag to move; stays in this layer") if locked else T("Drag to move"))
         top.append(name)
         if locked:
-            st = Gtk.Label(label="stays")
+            st = Gtk.Label(label=T("stays"))
             st.add_css_class("status")
             top.append(st)
         outer.append(top)
@@ -122,16 +125,16 @@ class CustomizeWindow(Gtk.Window):
         outer.append(b)
         if key != HIDDEN:
             left = Gtk.Button(label="◀")
-            left.set_tooltip_text("Further left")
+            left.set_tooltip_text(T("Further left"))
             left.set_sensitive(index > 0)
             left.connect("clicked", lambda *_: self.shift(key, mid, -1))
             right = Gtk.Button(label="▶")
-            right.set_tooltip_text("Further right")
+            right.set_tooltip_text(T("Further right"))
             right.set_sensitive(index < len(self.lay[key]) - 1)
             right.connect("clicked", lambda *_: self.shift(key, mid, 1))
             size = Gtk.SpinButton.new_with_range(self.SIZE_MIN * 100, self.SIZE_MAX * 100, 10)
             size.set_value(round(self.sizes.get(mid, 1.0) * 100))
-            size.set_tooltip_text("Width in % of the automatic width")
+            size.set_tooltip_text(T("Width in % of the automatic width"))
             size.connect("value-changed", lambda sp: self.on_size(mid, sp.get_value()))
             pct = Gtk.Label(label="%")
             pct.add_css_class("status")
@@ -142,10 +145,9 @@ class CustomizeWindow(Gtk.Window):
         spacer.set_hexpand(True)
         b.append(spacer)
         if not locked:
-            labels = [label for _k, label in self.columns]
-            dd = Gtk.DropDown.new_from_strings([lbl.replace(" layer", "") for lbl in labels])
+            dd = Gtk.DropDown.new_from_strings(self.short)
             dd.set_selected([k for k, _l in self.columns].index(key))
-            dd.set_tooltip_text("Layer")
+            dd.set_tooltip_text(T("Layer"))
             dd.set_valign(Gtk.Align.CENTER)
             dd.connect("notify::selected",
                        lambda d, _p: self.move(mid, self.columns[d.get_selected()][0], None))

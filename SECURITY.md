@@ -2,7 +2,7 @@
 
 This file is the binding list of what PoE Bar does on your computer. A pull request that adds a new file, network, process or D-Bus access must update this list in the same change.
 
-There are two editions (see the README): the source edition for KDE Plasma (KWin places the windows, overlay browser, trade tool button) and the AppImage (docks itself, tray icon, default browser). Rows marked *source* or *AppImage* apply to that edition only.
+There are two editions (see the README): the source edition for KDE Plasma (KWin places the windows, overlay browser, trade tool button, tray icon) and the AppImage (docks itself, tray icon, default browser). Rows marked *source* or *AppImage* apply to that edition only.
 
 ## Reads
 
@@ -31,6 +31,7 @@ There are two editions (see the README): the source edition for KDE Plasma (KWin
 | `~/.cache/poe-bar/guide.json` | zone guide: current page (PoE 2 also the checklist position) and speedrun timer (times per act, best times) per game |
 | `~/.local/share/poe-bar/browser-profile/` | *source:* the overlay browser's own Firefox profile |
 | `~/.config/autostart/poe-bar-appimage.desktop` | *AppImage:* only if you turn on *start with login*; starts the AppImage file (`$APPIMAGE`). Turning it off deletes the file. |
+| `~/.config/autostart/poe-bar.desktop` | *source:* only if you turn on *start with login* (tray menu); starts the checkout's `poe-bar` launcher. Turning it off deletes the file. |
 
 ## Network (HTTPS GET only)
 
@@ -59,7 +60,7 @@ The KWin script (`src/poe_bar/kwin/poe-layout.js`) only sets position, size, bor
 ## AppImage: compositor and D-Bus
 
 - **Docking:** on Wayland the bar asks the compositor for a layer-shell surface (gtk4-layer-shell): anchored to the bottom of one screen, with an exclusive zone of its height, so maximized windows end above it. On X11 (and GNOME, through XWayland) it sets its own window to type `DOCK` with `_NET_WM_STRUT_PARTIAL` and moves it to the bottom of the screen. Only the bar's own surface is configured.
-- **Tray icon:** PoE Bar offers `org.kde.StatusNotifierItem` (`/StatusNotifierItem`) and `com.canonical.dbusmenu` (`/MenuBar`) under the name `org.kde.StatusNotifierItem-<pid>-1` and registers it with `org.kde.StatusNotifierWatcher`. Menu clicks change only PoE Bar's own settings.
+- **Tray icon:** PoE Bar offers `org.kde.StatusNotifierItem` (`/StatusNotifierItem`) and `com.canonical.dbusmenu` (`/MenuBar`) under the name `org.kde.StatusNotifierItem-<pid>-1` and registers it with `org.kde.StatusNotifierWatcher`. Both editions have it. Menu clicks change only PoE Bar's own settings; *Language / Sprache* saves the choice and starts PoE Bar anew in its own process (`os.execv`, same program and arguments).
 - **Actions:** `org.gtk.Actions` on `local.poebar.appimage`: `settings` and `open-url` as above; nothing calls `open-url` in this edition.
 - **Fonts:** the bundled Noto Serif fonts are added to fontconfig for this process only; nothing is installed.
 

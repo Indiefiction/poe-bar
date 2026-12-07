@@ -29,7 +29,7 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 |---|---|---|
 | Runs on | any x86_64 distribution (tested: Ubuntu 22.04/24.04, Debian 12, Fedora 45, openSUSE Tumbleweed, Alpine 3.24) | KDE Plasma 6 |
 | Placement | the bar docks itself at the bottom of the screen the game is on (layer-shell on Wayland, a dock window on X11); a maximized game ends above it | a KWin script places game, bar and overlay browser |
-| Controls | tray icon: height, screen, font size, start with login, settings | gear button, settings window |
+| Controls | tray icon: height, screen, font size, language, start with login, settings | tray icon (the same, plus the overlay browser), gear button, settings window |
 | Links | default browser | overlay browser over the game, or default browser |
 | Trade tool button | – | yes |
 

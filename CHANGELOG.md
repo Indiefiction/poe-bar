@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Language: English or German (*Language / Sprache* in the tray menu and at the top of the settings; *Automatic* follows the system). The bar starts anew in the chosen language. The zone guide's content, area and item names stay English as their sources write them.
+- Tray icon in the KDE (source) edition too: height, screen, font size, language, the overlay browser, start with login (`~/.config/autostart/poe-bar.desktop`), customize, settings, quit.
 - Link buttons always form a full rectangle: the buttons are spread evenly over the rows and every row spans the whole width (11 links: 4, 4, 3), no empty cells
 - PoE 2: no Timeless jewel calculator link
 - PoE 2 checklist: the 0.5.5 note on the Verisium Anvil is left out in Clearfell (the first zone); Act 4, where the anvil is unlocked, still has it

@@ -12,12 +12,15 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
+from . import i18n  # noqa: E402
+from .i18n import T  # noqa: E402
+
 HEIGHT_MIN, HEIGHT_MAX = 120, 320
 
 
 class SettingsWindow(Gtk.Window):
     def __init__(self, app):
-        super().__init__(title="PoE Bar – Settings")
+        super().__init__(title=T("PoE Bar – Settings"))
         self.app = app
         self.add_css_class("settings")
         self.set_default_size(620, -1)
@@ -30,13 +33,25 @@ class SettingsWindow(Gtk.Window):
         for m in (box.set_margin_start, box.set_margin_end, box.set_margin_top, box.set_margin_bottom):
             m(22)
         self.set_child(box)
-        title = Gtk.Label(label="Settings", xalign=0)
+        title = Gtk.Label(label=T("Settings"), xalign=0)
         title.add_css_class("set-title")
         box.append(title)
 
         self.grid = Gtk.Grid(row_spacing=10, column_spacing=18)
         box.append(self.grid)
         self.row = 0
+
+        # --- language (in both languages, so either reader finds it)
+        self.langs = [key for key, _l in i18n.CHOICES]
+        self.lang = Gtk.DropDown.new_from_strings([T(label) if key == "auto" else label
+                                                   for key, label in i18n.CHOICES])
+        want = app.config.get("language", "auto")
+        self.lang.set_selected(self.langs.index(want) if want in self.langs else 0)
+        self.lang.set_halign(Gtk.Align.START)
+        self.lang.connect("notify::selected",
+                          lambda dd, _p: self.app.set_language(self.langs[dd.get_selected()], settings=True))
+        self.add_row("Sprache / Language" if i18n.LANG == "de" else "Language / Sprache", self.lang,
+                     self.hint(T("The bar starts anew in the chosen language.")))
 
         # --- height of the bar = gap below the game
         mw, mh = app.monitor_size()
@@ -50,14 +65,14 @@ class SettingsWindow(Gtk.Window):
         for mark in (136, 160, 200, 240):
             self.scale.add_mark(mark, Gtk.PositionType.BOTTOM, None)
         self.spin = Gtk.SpinButton.new_with_range(HEIGHT_MIN, HEIGHT_MAX, 1)
-        self.auto = Gtk.CheckButton(label="automatic")
-        self.auto.set_tooltip_text("about a ninth of the screen height (160 px at 1440p)")
+        self.auto = Gtk.CheckButton(label=T("automatic"))
+        self.auto.set_tooltip_text(T("about a ninth of the screen height (160 px at 1440p)"))
         hrow.append(self.scale)
         hrow.append(self.spin)
         hrow.append(self.auto)
         self.size_hint = Gtk.Label(xalign=0, wrap=True)
         self.size_hint.add_css_class("status")
-        self.add_row("Bar height", hrow, self.size_hint)
+        self.add_row(T("Bar height"), hrow, self.size_hint)
         self.updating = True
         self.scale.set_value(current)
         self.spin.set_value(current)
@@ -73,22 +88,22 @@ class SettingsWindow(Gtk.Window):
         if app.standalone and hasattr(app.layout, "set_free") and sys.platform == "win32":
             prow = Gtk.Box(spacing=10)
             self.placements = ["bottom", "appbar", "free"]
-            self.placement = Gtk.DropDown.new_from_strings(["Bottom edge of the screen, over the taskbar",
-                                                            "Above the taskbar",
-                                                            "Free: drag to move, drag the edges to resize"])
+            self.placement = Gtk.DropDown.new_from_strings([T("Bottom edge of the screen, over the taskbar"),
+                                                            T("Above the taskbar"),
+                                                            T("Free: drag to move, drag the edges to resize")])
             self.placement.set_selected(self.placements.index(app.placement()))
             self.placement.connect("notify::selected", self.on_placement)
-            self.reset_pos = Gtk.Button(label="Back to the bottom")
+            self.reset_pos = Gtk.Button(label=T("Back to the bottom"))
             self.reset_pos.add_css_class("range")
-            self.reset_pos.set_tooltip_text("Put the free bar back at the bottom of its screen, full width")
+            self.reset_pos.set_tooltip_text(T("Put the free bar back at the bottom of its screen, full width"))
             self.reset_pos.connect("clicked", lambda *_: self.app.reset_placement())
             prow.append(self.placement)
             prow.append(self.reset_pos)
-            self.add_row("Placement", prow,
-                         self.hint("Bottom edge: the bar covers the taskbar while the game runs. Above the "
-                                   "taskbar: Windows keeps a strip free for it, so a maximized window ends above "
-                                   "both. Free: the bar stays on top where you put it; everything in it grows "
-                                   "and shrinks with its size."))
+            self.add_row(T("Placement"), prow,
+                         self.hint(T("Bottom edge: the bar covers the taskbar while the game runs. Above the "
+                                     "taskbar: Windows keeps a strip free for it, so a maximized window ends above "
+                                     "both. Free: the bar stays on top where you put it; everything in it grows "
+                                     "and shrinks with its size.")))
 
             # width of the docked bar and where it sits
             wrow = Gtk.Box(spacing=10)
@@ -104,7 +119,7 @@ class SettingsWindow(Gtk.Window):
             self.width_src = None
             self.width.connect("value-changed", self.on_width)
             self.aligns = ["left", "center", "right"]
-            self.align = Gtk.DropDown.new_from_strings(["Left", "Centered", "Right"])
+            self.align = Gtk.DropDown.new_from_strings([T("Left"), T("Centered"), T("Right")])
             want = app.config.get("bar_align", "center")
             self.align.set_selected(self.aligns.index(want) if want in self.aligns else 1)
             self.align.connect("notify::selected",
@@ -112,24 +127,24 @@ class SettingsWindow(Gtk.Window):
             wrow.append(self.width)
             wrow.append(self.align)
             self.width_row = wrow
-            self.add_row("Width", wrow, self.hint("Width of the docked bar, in % of the screen."))
+            self.add_row(T("Width"), wrow, self.hint(T("Width of the docked bar, in % of the screen.")))
 
             # the game window above the bar
             self.fitgame = Gtk.Switch(active=bool(app.config.get("fit_game", True)))
             self.fitgame.set_halign(Gtk.Align.START)
             self.fitgame.connect("notify::active", lambda sw, _p: self.app.set_fit_game(sw.get_active()))
-            self.add_row("Game window", self.fitgame,
-                         self.hint("With the bar on the bottom edge: while the game runs, its window becomes "
-                                   "borderless, as wide as the screen and ends exactly at the bar. In the game "
-                                   "use Display mode: Windowed. Off: the frame comes back."))
+            self.add_row(T("Game window"), self.fitgame,
+                         self.hint(T("With the bar on the bottom edge: while the game runs, its window becomes "
+                                     "borderless, as wide as the screen and ends exactly at the bar. In the game "
+                                     "use Display mode: Windowed. Off: the frame comes back.")))
             self.sync_placement()
 
         # --- monitor (PC edition: where KWin puts game and bar; AppImage: where the bar docks)
         if app.standalone:
-            names, self.connectors = ["Screen of the game (automatic)", "Main screen"], ["game", "primary"]
+            names, self.connectors = [T("Screen of the game (automatic)"), T("Main screen")], ["game", "primary"]
             want = app.config.get("dock_monitor", "game")
         else:
-            names, self.connectors = ["Main screen (automatic)"], ["primary"]
+            names, self.connectors = [T("Main screen (automatic)")], ["primary"]
             want = app.config.get("monitor", "primary")
         from .layout.dock import named_monitors
         for name, m in named_monitors():
@@ -139,22 +154,22 @@ class SettingsWindow(Gtk.Window):
         self.monitor = Gtk.DropDown.new_from_strings(names)
         self.monitor.set_selected(self.connectors.index(want) if want in self.connectors else 0)
         self.monitor.connect("notify::selected", self.on_monitor)
-        self.add_row("Screen", self.monitor)
+        self.add_row(T("Screen"), self.monitor)
 
         # --- layout: which parts, in which layer, in which order, how wide
-        cust = Gtk.Button(label="Customize the bar…")
+        cust = Gtk.Button(label=T("Customize the bar…"))
         cust.set_halign(Gtk.Align.START)
         cust.connect("clicked", lambda *_: self.app.open_customize())
-        self.add_row("Layout", cust, self.hint("Move, hide and resize the parts of the bar and its layers."))
+        self.add_row(T("Layout"), cust, self.hint(T("Move, hide and resize the parts of the bar and its layers.")))
 
         # --- type size
         self.sizes = ["auto", "small", "medium", "large"]
-        self.fsize = Gtk.DropDown.new_from_strings(["automatic (small below 160 px height)", "small", "medium",
-                                                    "large (bar of 170 px or more)"])
+        self.fsize = Gtk.DropDown.new_from_strings([T("automatic (small below 160 px height)"), T("small"),
+                                                    T("medium"), T("large (bar of 170 px or more)")])
         want = app.config.get("font_size", "auto")
         self.fsize.set_selected(self.sizes.index(want) if want in self.sizes else 0)
         self.fsize.connect("notify::selected", lambda dd, _p: self.app.set_font_size(self.sizes[dd.get_selected()]))
-        self.add_row("Font size", self.fsize)
+        self.add_row(T("Font size"), self.fsize)
 
         # --- start with the desktop (AppImage edition)
         if app.standalone:
@@ -163,89 +178,89 @@ class SettingsWindow(Gtk.Window):
             self.autostart.set_halign(Gtk.Align.START)
             self.autostart.set_sensitive(bool(program_path()))
             self.autostart.connect("notify::active", lambda sw, _p: self.app.set_autostart(sw.get_active()))
-            self.add_row("Autostart", self.autostart,
-                         self.hint("Starts in the tray when you log in; the bar appears as soon as PoE runs."))
+            self.add_row(T("Autostart"), self.autostart,
+                         self.hint(T("Starts in the tray when you log in; the bar appears as soon as PoE runs.")))
 
         # --- animations
         self.anim = Gtk.Switch(active=bool(app.config.get("animations", True)))
         self.anim.set_halign(Gtk.Align.START)
         self.anim.connect("notify::active", self.on_anim)
-        self.add_row("Animations", self.anim,
-                     self.hint("Short effects every 16–31 s (≈ 0.5 % of one CPU core). Off: 0 %."))
+        self.add_row(T("Animations"), self.anim,
+                     self.hint(T("Short effects every 16–31 s (≈ 0.5 % of one CPU core). Off: 0 %.")))
 
         # --- site icons on the link buttons
         self.sicons = Gtk.Switch(active=bool(app.config.get("site_icons", True)))
         self.sicons.set_halign(Gtk.Align.START)
         self.sicons.connect("notify::active", lambda sw, _p: self.app.set_site_icons(sw.get_active()))
-        self.add_row("Site icons", self.sicons,
-                     self.hint("Each site's icon on its link button, fetched once from that site and cached."))
+        self.add_row(T("Site icons"), self.sicons,
+                     self.hint(T("Each site's icon on its link button, fetched once from that site and cached.")))
 
         # --- game log (run panel)
         self.glog = Gtk.Switch(active=bool(app.config.get("game_log", True)))
         self.glog.set_halign(Gtk.Align.START)
         self.glog.connect("notify::active", lambda sw, _p: self.app.set_game_log(sw.get_active()))
-        self.add_row("Game log", self.glog,
-                     self.hint("Area, map timer and deaths from the game's logs/Client.txt. "
-                               "Read only, nothing leaves your PC."))
+        self.add_row(T("Game log"), self.glog,
+                     self.hint(T("Area, map timer and deaths from the game's logs/Client.txt. "
+                                 "Read only, nothing leaves your PC.")))
 
         # --- zone guide (second layer; needs the game log)
         grow = Gtk.Box(spacing=10)
-        self.gauto = Gtk.CheckButton(label="show by itself in the campaign",
+        self.gauto = Gtk.CheckButton(label=T("show by itself in the campaign"),
                                      active=bool(app.config.get("guide_auto", True)))
         self.gauto.connect("toggled", lambda c: self.set_guide("guide_auto", c.get_active()))
-        self.gopt = Gtk.CheckButton(label="optional rewards",
+        self.gopt = Gtk.CheckButton(label=T("optional rewards"),
                                     active=bool(app.config.get("guide_optionals", True)))
         self.gopt.connect("toggled", lambda c: self.set_guide("guide_optionals", c.get_active()))
         grow.append(self.gauto)
         grow.append(self.gopt)
-        self.add_row("Zone guide", grow,
-                     self.hint("Route, rewards (uncut gems, books, recipes) and speedrun timer per zone. "
-                               "Data: Exile UI and, for PoE 2, domistae's PoE2 Guide (both MIT)."))
+        self.add_row(T("Zone guide"), grow,
+                     self.hint(T("Route, rewards (uncut gems, books, recipes) and speedrun timer per zone. "
+                                 "Data: Exile UI and, for PoE 2, domistae's PoE2 Guide (both MIT).")))
         mrow = Gtk.Box(spacing=10)
-        self.gmode = Gtk.DropDown.new_from_strings(["League start (no gear)", "Twink (with gear)"])
+        self.gmode = Gtk.DropDown.new_from_strings([T("League start (no gear)"), T("Twink (with gear)")])
         self.gmode.set_selected(0 if app.config.get("guide_leaguestart", True) else 1)
         self.gmode.connect("notify::selected",
                            lambda dd, _p: self.set_guide("guide_leaguestart", dd.get_selected() == 0))
         self.bandits = ["none", "alira", "kraityn", "oak"]
-        self.gbandit = Gtk.DropDown.new_from_strings(["Bandits: kill all", "Help Alira",
-                                                       "Help Kraityn", "Help Oak"])
+        self.gbandit = Gtk.DropDown.new_from_strings([T("Bandits: kill all"), T("Help Alira"),
+                                                       T("Help Kraityn"), T("Help Oak")])
         want = app.config.get("guide_bandit", "none")
         self.gbandit.set_selected(self.bandits.index(want) if want in self.bandits else 0)
-        self.gbandit.set_tooltip_text("PoE 1 only, act 2")
+        self.gbandit.set_tooltip_text(T("PoE 1 only, act 2"))
         self.gbandit.connect("notify::selected",
                              lambda dd, _p: self.set_guide("guide_bandit", self.bandits[dd.get_selected()]))
         self.gsources = ["domistae", "exileui"]
-        self.gsource = Gtk.DropDown.new_from_strings(["PoE 2: checklist with visual cues (domistae)",
-                                                      "PoE 2: compass route (Exile UI)"])
+        self.gsource = Gtk.DropDown.new_from_strings([T("PoE 2: checklist with visual cues (domistae)"),
+                                                      T("PoE 2: compass route (Exile UI)")])
         want = app.config.get("guide_source_poe2", "domistae")
         self.gsource.set_selected(self.gsources.index(want) if want in self.gsources else 0)
-        self.gsource.set_tooltip_text("domistae's PoE2 Guide: steps, rewards, tips and the patch's visual cues per zone.\n"
-                                      "Exile UI: compass directions per zone. The mode and bandit choice apply to Exile UI.")
+        self.gsource.set_tooltip_text(T("domistae's PoE2 Guide: steps, rewards, tips and the patch's visual cues per zone.\n"
+                                        "Exile UI: compass directions per zone. The mode and bandit choice apply to Exile UI."))
         self.gsource.connect("notify::selected",
                              lambda dd, _p: self.set_guide("guide_source_poe2", self.gsources[dd.get_selected()]))
         mrow.append(self.gmode)
         mrow.append(self.gbandit)
         mrow.append(self.gsource)
-        self.add_row("Guide route", mrow)
+        self.add_row(T("Guide route"), mrow)
 
         # --- where links open (PC edition; the AppImage always uses the default browser)
-        self.browser = Gtk.DropDown.new_from_strings(["Overlay over the game (own Firefox profile)",
-                                                      "Default browser"])
+        self.browser = Gtk.DropDown.new_from_strings([T("Overlay over the game (own Firefox profile)"),
+                                                      T("Default browser")])
         self.browser.set_selected(0 if app.config.get("browser", "overlay") == "overlay" else 1)
         self.browser.connect("notify::selected", self.on_browser)
         if not app.standalone:
-            self.add_row("Open links in", self.browser)
+            self.add_row(T("Open links in"), self.browser)
 
         foot = Gtk.Box(spacing=8)
         foot.set_halign(Gtk.Align.END)
         shown = app.config_path.replace(os.path.expanduser("~"), "~", 1)
-        path = Gtk.Label(label=f"Saved in {shown}", xalign=0)
+        path = Gtk.Label(label=T("Saved in {path}", path=shown), xalign=0)
         path.set_ellipsize(2)  # Pango.EllipsizeMode.MIDDLE
         path.set_max_width_chars(48)
         path.set_tooltip_text(app.config_path)
         path.add_css_class("status")
         path.set_hexpand(True)
-        close = Gtk.Button(label="Close")
+        close = Gtk.Button(label=T("Close"))
         close.add_css_class("range")
         close.connect("clicked", lambda *_: self.close())
         foot.append(path)
@@ -274,20 +289,22 @@ class SettingsWindow(Gtk.Window):
         mw, mh = self.app.monitor_size()
         if self.app.is_free():
             w, h = self.app.bar_size()
-            self.size_hint.set_label(f"The bar is free ({w} × {h} px): drag its edges to resize it, "
-                                     "drag an empty spot to move it.")
+            self.size_hint.set_label(T("The bar is free ({w} × {h} px): drag its edges to resize it, "
+                                       "drag an empty spot to move it.", w=w, h=h))
         elif self.app.standalone and sys.platform == "win32" and self.app.placement() == "bottom":
             bw = self.app.bar_size()[0]
-            game = (f"the game window becomes {mw} × {mh - height} px"
-                    if self.app.config.get("fit_game", True) else "the game window stays as it is")
-            self.size_hint.set_label(f"The bar will be {bw} × {height} px on the bottom edge; {game}. "
-                                     "Changes apply at once.")
+            game = (T("the game window becomes {w} × {h} px", w=mw, h=mh - height)
+                    if self.app.config.get("fit_game", True) else T("the game window stays as it is"))
+            self.size_hint.set_label(T("The bar will be {w} × {h} px on the bottom edge; {game}. "
+                                       "Changes apply at once.", w=bw, h=height, game=game))
         elif self.app.standalone:
-            self.size_hint.set_label(f"The bar will be {mw} × {height} px; a maximized game window "
-                                     f"ends above it ({mw} × {mh - height} px). Changes apply at once.")
+            self.size_hint.set_label(T("The bar will be {w} × {h} px; a maximized game window "
+                                       "ends above it ({w} × {gh} px). Changes apply at once.",
+                                       w=mw, h=height, gh=mh - height))
         else:
-            self.size_hint.set_label(f"The game window will be {mw} × {mh - height} px, "
-                                     f"the bar {mw} × {height} px. Changes apply at once.")
+            self.size_hint.set_label(T("The game window will be {w} × {gh} px, "
+                                       "the bar {w} × {h} px. Changes apply at once.",
+                                       w=mw, h=height, gh=mh - height))
 
     # --- handlers: save, then apply live (debounced, the game window follows)
     def on_height(self, value):
