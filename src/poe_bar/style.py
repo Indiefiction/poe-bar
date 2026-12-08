@@ -196,6 +196,41 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 .large .g-fact { font-size: 19px; }
 .large.compact .run-zone, .large.compact .regex { font-size: 16px; }
 
+/* ---------- Calm theme (setting "theme": "calm"): less visual clutter ----------
+   No statues, frieze or pilasters (app.apply_theme), no marble, gradients, shadows or glow:
+   flat dark surfaces with thin borders, plain sans type, the game's colour only as a fine
+   accent on hover and on the selected card. Comes last, so it wins over the rules above;
+   type sizes (compact / short / large) stay as they are. */
+.calm .barroot { background-color: #111215; background-image: none;
+    border-top: 1px solid #2a2c31; box-shadow: none; }
+.calm .link, .calm .rate, .calm .regex, .calm .runcard, .calm .range {
+    background-image: none; box-shadow: none; text-shadow: none; transition: border-color 120ms ease-out; }
+.calm .link { background-color: #1a1c20; border: 1px solid #2a2d33; border-radius: 4px; }
+.calm .link label, .calm .regex label, .calm .rate-value, .calm .run-time { text-shadow: none; }
+.calm .link label { color: #d4d7dc; }
+.calm .link:hover { background-color: #202328; border-color: #454a52; box-shadow: none; }
+.calm.theme-poe1 .link:hover { border-bottom-color: rgba(255,179,102,0.85); box-shadow: none; }
+.calm.theme-poe2 .link:hover { border-bottom-color: rgba(179,219,245,0.90); box-shadow: none; }
+.calm .link:hover label { color: #ffffff; }
+.calm .link:active { background-color: #15171a; background-image: none; }
+.calm .link, .calm .run-zone, .calm .g-head, .calm .rate-title, .calm .crow-name, .calm .regex,
+.calm .run-time, .calm .range {
+    font-family: "Noto Sans", "Segoe UI", sans-serif; font-variant-caps: normal; letter-spacing: 0; }
+.calm .link { font-weight: 500; }
+.calm .rate, .calm .runcard { background-color: #16171a; border: 1px solid #24262b; }
+.calm .rate:hover { border-color: #3c4047; }
+.calm .rate.selected { background-color: #1c1e22; border-color: #6a7079; box-shadow: none; }
+.calm.theme-poe1 .rate.selected { border-left: 3px solid rgba(255,179,102,0.85); box-shadow: none; }
+.calm.theme-poe2 .rate.selected { border-left: 3px solid rgba(179,219,245,0.90); box-shadow: none; }
+.calm.theme-poe1 .runcard, .calm.theme-poe2 .runcard { box-shadow: none; }
+.calm .regex { background-color: #181a1f; border: 1px solid #2b2f37; }
+.calm .regex:hover { border-color: #4a5160; box-shadow: none; }
+.calm .regex label { color: #c4cad6; }
+.calm .range { background-color: #17181c; border: 1px solid #2a2d33; color: #a3a8af; }
+.calm .range:hover { border-color: #4a4f57; color: #e6e8ec; }
+.calm .range:checked { background-color: #2a2d33; border-color: #6a7079; color: #ffffff; }
+.calm .site-icon { filter: grayscale(0.15); }
+
 /* settings window */
 window.settings, window.settings.background { background-color: #121317; }
 .settings .hint-text { color: #9aa0a8; }
@@ -207,3 +242,22 @@ window.settings, window.settings.background { background-color: #121317; }
 tooltip.background { background-color: rgba(13,14,17,0.97); border: 1px solid #8d939b; border-radius: 3px; }
 tooltip label { color: #e1e4e8; font-family: "Noto Serif", serif; font-size: 15px; }
 """
+
+
+def _fit_css():
+    """Type sizes of the guide's columns one step smaller each (ColumnFlow: fit1 … fit4),
+    for the normal, short (.short) and large (.large) type of the bar."""
+    sizes = {"": (17, 15, 16), ".short ": (13, 12, 12), ".large ": (19, 15, 15)}  # step, hint, cue
+    rules = []
+    for i, f in enumerate((0.92, 0.85, 0.78, 0.72), 1):
+        for mode, (step, hint, cue) in sizes.items():
+            cls = f"{mode}.fit{i}"
+            rules.append(f"{cls} .g-step, {cls} .g-optional, {cls} .g-info, {cls} .g-fact "
+                         f"{{ font-size: {round(step * f)}px; }}")
+            rules.append(f"{cls} .g-hint {{ font-size: {round(hint * f)}px; }}")
+            rules.append(f"{cls} .g-cue {{ font-size: {round(cue * f)}px; }}")
+    return "\n".join(rules) + "\n"
+
+
+# before the settings window's rules: app.font_rules scales only the bar's part of the CSS
+CSS = CSS.replace("/* settings window */", _fit_css() + "\n/* settings window */", 1)

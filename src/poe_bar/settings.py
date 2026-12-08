@@ -162,6 +162,17 @@ class SettingsWindow(Gtk.Window):
         cust.connect("clicked", lambda *_: self.app.open_customize())
         self.add_row(T("Layout"), cust, self.hint(T("Move, hide and resize the parts of the bar and its layers.")))
 
+        # --- theme: the marble gallery, or calm (less visual clutter)
+        from .app import THEMES
+        self.themes = [key for key, _l in THEMES]
+        self.theme = Gtk.DropDown.new_from_strings([T(label) for _k, label in THEMES])
+        want = app.config.get("theme", "salon")
+        self.theme.set_selected(self.themes.index(want) if want in self.themes else 0)
+        self.theme.set_halign(Gtk.Align.START)
+        self.theme.connect("notify::selected", lambda dd, _p: self.app.set_theme(self.themes[dd.get_selected()]))
+        self.add_row(T("Theme"), self.theme,
+                     self.hint(T("Calm: no statues, mouldings or marble, flat surfaces and plain type.")))
+
         # --- type size
         self.sizes = ["auto", "small", "medium", "large"]
         self.fsize = Gtk.DropDown.new_from_strings([T("automatic (small below 160 px height)"), T("small"),

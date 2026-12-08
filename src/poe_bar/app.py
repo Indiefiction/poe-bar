@@ -14,7 +14,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Graphene", "1.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
+gi.require_version("Pango", "1.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from . import autostart, edition, favicons, fonts, gamelog, guide, i18n, screens
 from .chart import PALETTES, Chart
@@ -66,7 +67,7 @@ LINKS = {
         ("poe.ninja", lambda lg: "https://poe.ninja/poe2/economy", "Prices, builds, characters"),
         ("poe2db", "https://poe2db.tw/us/", "Database: items, mods, skills"),
         ("pob.cool", "https://pob.cool/poe2", "Path of Building 2 in the browser (pob.cool)"),
-        ("poe2.re", "https://poe2.re/", "Regex generator (waystones, vendors, stash)"),
+        ("Renly's Tools", "https://renlys.tools/", "Regex workbench: short, in-game-safe search strings (Renly's Tools)"),
         ("FilterBlade", "https://www.filterblade.xyz/?game=Poe2", "Loot filter editor"),
         ("Craft of Exile", "https://www.craftofexile.com/?game=poe2", "Crafting simulator"),
         ("Exiled Wealth", "https://exiledwealth.com/",
@@ -156,6 +157,7 @@ EDGE_CURSORS = {"NORTH_WEST": "nw-resize", "NORTH": "n-resize", "NORTH_EAST": "n
 
 
 SYMBOLS = {"⟳": "refresh", "⚙": "gear", "⏻": "power"}
+THEMES = (("salon", "Salon: marble, statues, mouldings"), ("calm", "Calm: less visual clutter"))
 QUIT_TIP = "Quit PoE Bar (the game window is maximized again, the overlay browser closes)"
 
 
@@ -276,6 +278,173 @@ class SlackLabel(Gtk.Label):
         return mn, nat, mb, nb
 
 
+class ColumnFlow(Gtk.Widget):
+    """The rows of a guide column, laid out to fill its space instead of scrolling.
+
+    The bar is wide and low, so a long page is set like a newspaper: the rows run top
+    to bottom and on into the next column. It takes the fewest columns (each at least
+    MIN_COL wide) in which everything fits; if even the most columns are too few, the
+    type gets a step smaller (Pango scale on every row) until it fits or reaches the
+    smallest step, where the rest is cut off at the bottom. New content starts again at
+    full size (reset_fit). A page too long even then (an interlude is one long checklist)
+    shows what fits; "▼ +N" says how many rows follow, and the mouse wheel turns on by a
+    column's worth of rows (and back) instead of scrolling."""
+
+    MIN_COL = 260
+    GAP = 16      # between columns
+    SPACING = 1   # between rows
+    SCALES = (1.0, 0.92, 0.85, 0.78, 0.72)
+
+    def __init__(self):
+        super().__init__()
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+        self.set_vexpand(True)
+        self.scale_i = 0
+        self.shrinking = False
+        self.offset = 0       # first row shown (pages too long for the space)
+        self.first_col = 1    # rows in the first column shown: one turn of the wheel
+        self.more = Gtk.Label(xalign=1)  # "▼ +N" / "▲" marker, not a row
+        self.more.add_css_class("g-hint")
+        self.more.set_parent(self)
+        wheel = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL)
+        wheel.connect("scroll", self.on_wheel)
+        self.add_controller(wheel)
+
+    def append(self, child):
+        child.insert_before(self, self.more)
+
+    def remove(self, child):
+        child.unparent()
+
+    def rows(self):
+        out, c = [], self.get_first_child()
+        while c:
+            if c is not self.more:
+                out.append(c)
+            c = c.get_next_sibling()
+        return out
+
+    def reset_fit(self):
+        if self.scale_i:
+            self.remove_css_class(f"fit{self.scale_i}")
+        self.scale_i = 0
+        self.offset = 0
+
+    def on_wheel(self, _ctl, _dx, dy):
+        n = len(self.rows())
+        if dy > 0 and self.more.get_label().startswith("▼"):
+            self.offset = min(n - 1, self.offset + max(1, self.first_col))
+        elif dy < 0 and self.offset > 0:
+            self.offset = max(0, self.offset - max(1, self.first_col))
+        else:
+            return False
+        self.queue_resize()
+        return True
+
+    def do_measure(self, orientation, for_size):
+        # never asks for room of its own: the column's width and the bar's height decide
+        return (0, self.MIN_COL if orientation == Gtk.Orientation.HORIZONTAL else 0, -1, -1)
+
+    def pack(self, heights, height, k):
+        """Row indices per column, in order, or None if they need more than k columns."""
+        cols, used = [[]], 0
+        for i, h in enumerate(heights):
+            need = h if not cols[-1] else used + self.SPACING + h
+            if need > height and cols[-1]:
+                if len(cols) == k:
+                    return None
+                cols.append([])
+                need = h
+            cols[-1].append(i)
+            used = need
+        return cols
+
+    def fill_columns(self, heights, height, k):
+        """Greedy: as many rows as fit into k columns; returns the columns (row indices)."""
+        cols, used = [[]], 0
+        for i, h in enumerate(heights):
+            need = h if not cols[-1] else used + self.SPACING + h
+            if need > height and cols[-1]:
+                if len(cols) == k:
+                    break
+                cols.append([])
+                need = h
+            cols[-1].append(i)
+            used = need if need <= height else height  # a row taller than the column fills it (cut off)
+        return cols
+
+    def do_size_allocate(self, width, height, baseline):
+        allrows = self.rows()
+        if not allrows or width <= 0 or height <= 0:
+            for r in allrows:
+                r.set_child_visible(False)
+            self.more.set_child_visible(False)
+            return
+        self.offset = min(self.offset, len(allrows) - 1)
+        rows = allrows[self.offset:]
+        kmax = max(1, (width + self.GAP) // (self.MIN_COL + self.GAP))
+        plan = None
+        if self.offset == 0:
+            for k in range(1, kmax + 1):
+                cw = max(1, (width - self.GAP * (k - 1)) // k)
+                hs = [r.measure(Gtk.Orientation.VERTICAL, cw)[1] for r in rows]
+                cols = self.pack(hs, height, k)
+                if cols is not None:
+                    plan = (cw, hs, cols)
+                    break
+        if plan is None:  # too long: the most columns, smaller type first, then turn pages
+            if self.offset == 0 and self.scale_i < len(self.SCALES) - 1 and not self.shrinking:
+                self.shrinking = True
+                GLib.idle_add(self.shrink)
+            cw = max(1, (width - self.GAP * (kmax - 1)) // kmax)
+            hs = [r.measure(Gtk.Orientation.VERTICAL, cw)[1] for r in rows]
+            line = self.more.measure(Gtk.Orientation.VERTICAL, cw)[1]
+            plan = (cw, hs, self.fill_columns(hs, height - line, kmax))
+        cw, hs, cols = plan
+        shown = {i for c in cols for i in c}
+        for r in allrows[:self.offset]:
+            r.set_child_visible(False)
+        for i, r in enumerate(rows):
+            r.set_child_visible(i in shown)
+        for j, idx in enumerate(cols):
+            y = 0
+            for i in idx:
+                a = Gdk.Rectangle()
+                a.x, a.y, a.width, a.height = j * (cw + self.GAP), y, cw, min(hs[i], height - y)
+                rows[i].size_allocate(a, -1)
+                y += hs[i] + self.SPACING
+        self.first_col = len(cols[0]) if cols and cols[0] else 1
+        rest = len(rows) - len(shown)
+        mark = ("▲ " if self.offset else "") + (f"▼ +{rest}" if rest else "")
+        self.more.set_label(mark.strip())
+        self.more.set_child_visible(bool(mark.strip()))
+        if mark.strip():
+            mh = self.more.measure(Gtk.Orientation.VERTICAL, cw)[1]
+            a = Gdk.Rectangle()
+            a.x, a.y, a.width, a.height = width - cw, height - mh, cw, mh
+            self.more.size_allocate(a, -1)
+
+    def shrink(self):
+        """One step smaller: CSS class fit1 … fit4 (style.FIT_CSS sets the guide's type sizes
+        for each step; Pango size attributes and markup do not win over GTK's CSS font)."""
+        self.shrinking = False
+        if self.scale_i:
+            self.remove_css_class(f"fit{self.scale_i}")
+        self.scale_i += 1
+        self.add_css_class(f"fit{self.scale_i}")
+        self.queue_resize()
+        return False
+
+    def do_snapshot(self, snapshot):
+        for r in self.rows() + [self.more]:
+            self.snapshot_child(r, snapshot)
+
+    def do_dispose(self):
+        for r in self.rows() + [self.more]:
+            r.unparent()
+        super().do_dispose()
+
+
 class PoeBar(Gtk.Application):
     def __init__(self, config_path=CONFIG_PATH, demo=None, quit_after=0, layout=None, size=None):
         self.standalone = edition.is_standalone()
@@ -387,6 +556,7 @@ class PoeBar(Gtk.Application):
         self.install_free_handles()
         self.apply_tier(force=True)
         self.fit_type()  # now that the content exists: fit the type to the bar's height
+        self.apply_theme()
         self.apply_tier()
         if self.standalone:
             autostart.refresh()
@@ -670,7 +840,7 @@ class PoeBar(Gtk.Application):
             self.structure = structure
             self.apply_layout(lay, shown)
         for n in (self.statue_l, self.statue_r):
-            n.set_visible(t["niches"] and bool(self.config.get("statues", True)))
+            n.set_visible(t["niches"] and bool(self.config.get("statues", True)) and not self.calm())
             n.set_size_request(round(n.WIDTH * min(f, fh)) if free else n.WIDTH, -1)
         if t["compact"]:
             self.win.add_css_class("compact")
@@ -769,12 +939,40 @@ class PoeBar(Gtk.Application):
                 if not first:
                     if used == len(self.pilaster_pool):
                         self.pilaster_pool.append(Pilaster())
+                    self.pilaster_pool[used].set_visible(not self.calm())
                     box.append(self.pilaster_pool[used])
                     used += 1
                 box.append(self.modules[mid])
                 first = False
         self.frieze.pilasters = self.pilaster_pool[:used]
         self.frieze.queue_draw()
+
+    def calm(self):
+        """Theme "calm": less visual clutter (no statues, frieze, pilasters, marble or glow)."""
+        return self.config.get("theme", "salon") == "calm"
+
+    def apply_theme(self):
+        """Show the chosen theme: the CSS class "calm" on the window, the drawn decorations
+        (frieze, pilasters, statues) hidden or shown again."""
+        calm = self.calm()
+        if calm:
+            self.win.add_css_class("calm")
+        else:
+            self.win.remove_css_class("calm")
+        self.frieze.set_visible(not calm)
+        for p in self.pilaster_pool:
+            p.set_visible(not calm)
+
+    def set_theme(self, value):
+        """Menu / settings: "salon" (marble gallery) or "calm"."""
+        if value == self.config.get("theme", "salon"):
+            return
+        self.config["theme"] = value
+        self.save_config()
+        self.apply_theme()
+        self.tier_key = None
+        self.apply_tier(force=True)  # statues and the room they take
+        self.update_tray()
 
     def set_bar_layout(self, lay, sizes=None, statues=None):
         """From the Customize window: the new arrangement, applied at once and saved."""
@@ -1295,6 +1493,9 @@ class PoeBar(Gtk.Application):
             {"label": T("Height"), "children": heights},
             {"label": T("Screen"), "children": screens_menu},
             {"label": T("Font size"), "children": sizes},
+            {"label": T("Theme"), "children": [
+                {"label": T(label), "radio": True, "state": self.config.get("theme", "salon") == key,
+                 "on": lambda e, k=key: self.set_theme(k)} for key, label in THEMES]},
             {"label": T("Language / Sprache"), "children": languages},
             {"label": T("Start with login"), "check": True, "state": autostart.enabled(),
              "enabled": bool(autostart.program_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
@@ -1465,7 +1666,7 @@ class PoeBar(Gtk.Application):
         hl.set_tooltip_text(T("Click an entry to copy it, right-click to edit or delete it"))
         self.regex_add = add = Gtk.Button(label=T("+ paste"))
         add.add_css_class("range")
-        add.set_tooltip_text(T("Copy a regex on poe.re / poe2.re, then click here"))
+        add.set_tooltip_text(T("Copy a regex on {site}, then click here", site=self.regex_site()))
         add.connect("clicked", self.on_regex_add)
         head.append(hl)
         head.append(add)
@@ -1609,22 +1810,12 @@ class PoeBar(Gtk.Application):
         """The guide layer: [zone] | [now: route of this zone] | [next] | [zone facts] | [speedrun]."""
         box = Gtk.Box(spacing=7)
 
-        def column(title_lbl, scroll=True):
+        def column(title_lbl):
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             col.add_css_class("gcol")
             col.append(title_lbl)
-            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-            if scroll:  # long pages scroll with the wheel, without a scrollbar
-                sw = Gtk.ScrolledWindow()
-                sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.EXTERNAL)
-                sw.set_propagate_natural_width(False)
-                sw.set_vexpand(True)
-                sw.set_child(body)
-                col.append(sw)
-                col.scroller = sw
-            else:
-                body.set_vexpand(True)
-                col.append(body)
+            body = ColumnFlow()  # long pages fill the column side by side instead of scrolling
+            col.append(body)
             col.body = body
             return col
 
@@ -1734,7 +1925,11 @@ class PoeBar(Gtk.Application):
     @staticmethod
     def fill(box, rows):
         """rows: [(kind, markup)] -> labels in box (old ones removed)."""
-        child = box.get_first_child()
+        if hasattr(box, "reset_fit"):
+            box.reset_fit()  # new content: full type size again, first rows
+        for child in (box.rows() if hasattr(box, "rows") else []):
+            box.remove(child)
+        child = None if hasattr(box, "rows") else box.get_first_child()
         while child:
             nxt = child.get_next_sibling()
             box.remove(child)
@@ -1784,8 +1979,6 @@ class PoeBar(Gtk.Application):
         nxt = g.page(1)
         self.g_next_head.set_label(T("Next · {zone}", zone=d.area_name(target)) if target else T("Next"))
         self.fill(self.g_next.body, g.render(nxt, act) if nxt is not None else [])
-        for col in (self.g_now, self.g_next):
-            col.scroller.get_vadjustment().set_value(0)
         # zone facts
         char_class = st.char_class if st is not None else None
         f = g.facts(page, char_class)
@@ -1823,8 +2016,6 @@ class PoeBar(Gtk.Application):
         self.fill(self.g_now.body, rows)
         self.g_next_head.set_label(T("Next · {zone}", zone=nxt['name']) if nxt else T("Next"))
         self.fill(self.g_next.body, cl.render(nxt, league) if nxt else [])
-        for col in (self.g_now, self.g_next):
-            col.scroller.get_vadjustment().set_value(0)
         rows = self.reward_rows(cl.facts(block))
         self.finish_zone_facts(info, rows)
         self.g_info.set_tooltip_text(T("Route: domistae's PoE2 Guide (poe2-leveling, MIT), patch 0.5.5.\n"
@@ -1895,7 +2086,7 @@ class PoeBar(Gtk.Application):
         now = time.time()
         run = st.run if st is not None else None
         self.g_time.set_label(gamelog.fmt_duration(run.total(now)) if run else "––:––")
-        self.g_deaths.set_label(f"☠ {run.deaths}" if run else "")
+        self.show_deaths(self.g_deaths)
         if gs is None:
             self.g_total.set_label("––:––")
             self.g_actline.set_label("")
@@ -1979,6 +2170,10 @@ class PoeBar(Gtk.Application):
                 self.kick_anim()
                 self.refresh_rates()  # only fetches if the cached rates are older than 10 min
         return True
+
+    def regex_site(self):
+        """Where the regex clipboard's searches come from: poe.re for PoE 1, Renly's Tools for PoE 2."""
+        return "renlys.tools" if self.game == "poe2" else "poe.re"
 
     def league_name(self):
         d = self.economy.data.get(self.game) or {}
@@ -2332,12 +2527,7 @@ class PoeBar(Gtk.Application):
                     tip += "\n" + (T("full experience within ±{r} levels", r=r) if ok else
                                     T("more than ±{r} levels apart: less experience", r=r))
             self.run_level.set_tooltip_text(tip)
-        run = st.run
-        self.run_deaths.set_label(f"☠ {run.deaths}" if run else "")
-        if run is not None and run.deaths:
-            self.run_deaths.add_css_class("dead")
-        else:
-            self.run_deaths.remove_css_class("dead")
+        self.show_deaths(self.run_deaths)
         self.tick_run()
         # the guide layer, then links for this area
         if self.gsession is not None:
@@ -2357,6 +2547,27 @@ class PoeBar(Gtk.Application):
                 b.set_tooltip_text(tip)
                 b.connect("clicked", self.on_link, url)
                 self.run_actions.append(b)
+
+    def show_deaths(self, label):
+        """The ☠ beside a run timer. In a map: the deaths in this map. In the campaign (and
+        anywhere else) the session's deaths, because every zone is a run of its own there and
+        a per-zone count would drop back to 0 at the next zone."""
+        st = self.runlog
+        run = st.run if st is not None else None
+        if st is None or (run is None and not st.deaths):
+            label.set_label("")
+            label.set_tooltip_text(None)
+            label.remove_css_class("dead")
+            return
+        per_map = run is not None and run.kind == "map"
+        n = run.deaths if per_map else st.deaths
+        label.set_label(f"☠ {n}")
+        label.set_tooltip_text(T("Deaths in this map: {run} · this session: {session}", run=run.deaths, session=st.deaths)
+                               if per_map else T("Deaths this session: {n}", n=st.deaths))
+        if n:
+            label.add_css_class("dead")
+        else:
+            label.remove_css_class("dead")
 
     def tick_run(self):
         """Once a second while a game runs: run timer and session line."""
@@ -2386,8 +2597,9 @@ class PoeBar(Gtk.Application):
         if run is not None and run.active_since is None and st.area and st.area[2] in ("town", "hideout"):
             parts.insert(0, T("paused"))
         self.check_display_mode()
-        if self.mode_warning:
-            parts = [T("⚠ Game in {mode}: set Display Mode to Windowed", mode=self.mode_warning)]
+        if self.mode_warning:  # the warning takes the line, the deaths stay
+            parts = [T("⚠ Game in {mode}: set Display Mode to Windowed", mode=self.mode_warning)] + \
+                    ([f"☠ {st.deaths}"] if st.deaths else [])
         self.run_info.set_label(" · ".join(parts))
         if self.layers.get_visible_child_name() == "guide":
             self.tick_guide()
@@ -2404,6 +2616,7 @@ class PoeBar(Gtk.Application):
         return self.config.setdefault(f"regex_{self.game}", [])
 
     def render_regex(self):
+        self.regex_add.set_tooltip_text(T("Copy a regex on {site}, then click here", site=self.regex_site()))
         child = self.regex_grid.get_first_child()
         while child:
             nxt = child.get_next_sibling()
@@ -2411,7 +2624,7 @@ class PoeBar(Gtk.Application):
             child = nxt
         items = self.regex_items()
         if not items:
-            site = "poe2.re" if self.game == "poe2" else "poe.re"
+            site = self.regex_site()
             lbl = Gtk.Label(label=T("Empty.\nCopy a regex on {site},\nthen “+ paste”.", site=site))
             lbl.add_css_class("regex-empty")
             self.regex_grid.attach(lbl, 0, 0, 1, 1)
@@ -2471,7 +2684,7 @@ class PoeBar(Gtk.Application):
         box.append(Gtk.Label(label=T("Name"), xalign=0))
         name = Gtk.Entry(text=item["name"], placeholder_text=T("e.g. good waystones / vendor movement speed"))
         box.append(name)
-        box.append(Gtk.Label(label=T("Regex (paste from poe.re / poe2.re)"), xalign=0))
+        box.append(Gtk.Label(label=T("Regex (paste from {site})", site=self.regex_site()), xalign=0))
         rx = Gtk.Entry(text=item["regex"], placeholder_text=T("Paste the regex here (Ctrl+V)"))
         box.append(rx)
         info = Gtk.Label(xalign=0)

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- PoE 2: Renly's Tools (https://renlys.tools/) instead of poe2.re as the regex site, on its link button and in the regex clipboard's hints.
+- Calm theme for less visual clutter (*Theme* in the tray menu and the settings): no statues, frieze or pilasters, no marble, gradients, shadows or glow; flat dark surfaces with thin borders, plain sans type, the game's colour only as a fine accent. *Salon* (the marble gallery) stays the default.
+- Death counter: in the campaign the ☠ beside the run timer shows the session's deaths (every zone is a run of its own there, so the per-zone count fell back to 0 at the next zone); in maps it stays the deaths in this map, the tooltip shows both. The display-mode warning no longer hides the deaths.
 - Language: English or German (*Language / Sprache* in the tray menu and at the top of the settings; *Automatic* follows the system). The bar starts anew in the chosen language. The zone guide's content, area and item names stay English as their sources write them.
 - Tray icon in the KDE (source) edition too: height, screen, font size, language, the overlay browser, start with login (`~/.config/autostart/poe-bar.desktop`), customize, settings, quit.
 - Link buttons always form a full rectangle: the buttons are spread evenly over the rows and every row spans the whole width (11 links: 4, 4, 3), no empty cells

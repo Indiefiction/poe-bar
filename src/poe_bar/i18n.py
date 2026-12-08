@@ -83,6 +83,11 @@ DE = {
     "Settings…": "Einstellungen…",
     "Quit": "Beenden",
     "Browser over the game: show / hide": "Browser über dem Spiel: zeigen / ausblenden",
+    "Theme": "Design",
+    "Salon: marble, statues, mouldings": "Salon: Marmor, Statuen, Stuck",
+    "Calm: less visual clutter": "Ruhig: weniger visuelle Unruhe",
+    "Calm: no statues, mouldings or marble, flat surfaces and plain type.":
+        "Ruhig: keine Statuen, kein Stuck und Marmor, flache Flächen und schlichte Schrift.",
     # --- the bar: main layer
     "Browser\n▲ ▼": "Browser\n▲ ▼",
     "Show or hide the browser over the game (Meta+Shift+B)": "Browser über dem Spiel zeigen oder ausblenden (Meta+Shift+B)",
@@ -90,7 +95,7 @@ DE = {
     "Click an entry to copy it, right-click to edit or delete it":
         "Klick kopiert einen Eintrag, Rechtsklick bearbeitet oder löscht ihn",
     "+ paste": "+ einfügen",
-    "Copy a regex on poe.re / poe2.re, then click here": "Regex auf poe.re / poe2.re kopieren, dann hier klicken",
+    "Copy a regex on {site}, then click here": "Regex auf {site} kopieren, dann hier klicken",
     "Chart\n▸": "Chart\n▸",
     "Price history of the selected currency (or click a price card)":
         "Preisverlauf der gewählten Währung (oder eine Preiskarte anklicken)",
@@ -121,7 +126,8 @@ DE = {
     "Path of Building in the browser (pob.cool)": "Path of Building im Browser (pob.cool)",
     "Path of Building 2 in the browser (pob.cool)": "Path of Building 2 im Browser (pob.cool)",
     "Regex generator (maps, vendors, stash)": "Regex-Generator (Karten, Händler, Truhe)",
-    "Regex generator (waystones, vendors, stash)": "Regex-Generator (Wegsteine, Händler, Truhe)",
+    "Regex workbench: short, in-game-safe search strings (Renly's Tools)":
+        "Regex-Werkbank: kurze, im Spiel sichere Suchtexte (Renly's Tools)",
     "Loot filter editor": "Lootfilter-Editor",
     "Crafting simulator": "Crafting-Simulator",
     "Wealth tracker: your stash's worth over time (log in with your PoE account)":
@@ -154,6 +160,8 @@ DE = {
     "Lab layout": "Lab-Layout",
     "Today's Labyrinth layout (poelab)": "Das heutige Labyrinth (poelab)",
     "paused": "pausiert",
+    "Deaths in this map: {run} · this session: {session}": "Tode in dieser Karte: {run} · in dieser Sitzung: {session}",
+    "Deaths this session: {n}": "Tode in dieser Sitzung: {n}",
     "Session {h}:{m} h": "Sitzung {h}:{m} h",
     "Session {m} min": "Sitzung {m} min",
     "{n} Map": "{n} Karte",
@@ -172,7 +180,7 @@ DE = {
     "Edit regex": "Regex bearbeiten",
     "New regex": "Neue Regex",
     "Name": "Name",
-    "Regex (paste from poe.re / poe2.re)": "Regex (von poe.re / poe2.re einfügen)",
+    "Regex (paste from {site})": "Regex (von {site} einfügen)",
     "Paste the regex here (Ctrl+V)": "Regex hier einfügen (Strg+V)",
     "{n} / 250 characters": "{n} / 250 Zeichen",
     "  – too long for the in-game search!": "  – zu lang für die Suche im Spiel!",
