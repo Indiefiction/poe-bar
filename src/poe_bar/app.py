@@ -479,6 +479,18 @@ class PoeBar(Gtk.Application):
         act = Gio.SimpleAction.new("settings", None)
         act.connect("activate", lambda *_: self.open_settings() if self.win else setattr(self, "settings_at_start", True))
         self.add_action(act)
+        # the bar's right-click menu (bar_menu): edit, hide a part, theme, quit
+        for name, fn in (("edit", lambda *_: self.start_edit()), ("quit-bar", lambda *_: self.quit())):
+            act = Gio.SimpleAction.new(name, None)
+            act.connect("activate", fn)
+            self.add_action(act)
+        act = Gio.SimpleAction.new("hide-part", GLib.VariantType.new("s"))
+        act.connect("activate", lambda _a, v: self.hide_part(v.get_string()))
+        self.add_action(act)
+        self.theme_action = Gio.SimpleAction.new_stateful(
+            "theme", GLib.VariantType.new("s"), GLib.Variant("s", self.config.get("theme", "salon")))
+        self.theme_action.connect("activate", lambda a, v: self.set_theme(v.get_string()))
+        self.add_action(self.theme_action)
         # web links from the trade tools (shims/xdg-open): opened like the bar's own link buttons
         act = Gio.SimpleAction.new("open-url", GLib.VariantType.new("s"))
         act.connect("activate", lambda _a, v: self.open_external(v.get_string()))
@@ -773,7 +785,14 @@ class PoeBar(Gtk.Application):
             self.settings_win.present()
             return
         self.settings_win = SettingsWindow(self)
-        self.settings_win.connect("close-request", lambda *_: setattr(self, "settings_win", None) or False)
+
+        def closed(w):
+            if getattr(w, "links_editor", None) is not None:
+                w.links_editor.flush()
+            self.settings_win = None
+            return False
+
+        self.settings_win.connect("close-request", closed)
         self.settings_win.present()
 
     def open_customize(self, *_):
@@ -806,6 +825,84 @@ class PoeBar(Gtk.Application):
         """No editor open any more: the next one starts from the saved arrangement."""
         if not self.editing and getattr(self, "customize_win", None) is None:
             self._layout_model = None
+
+    def set_statues(self, on):
+        """Settings: statues at both ends (through the model, so an open editor follows)."""
+        if self._layout_model is not None:
+            self._layout_model.set_statues(on)
+        else:
+            self.config["statues"] = bool(on)
+            self.save_config()
+            self.tier_key = None
+            self.apply_tier(force=True)
+
+    def reset_all_settings(self):
+        """Settings → Advanced: back to the defaults (the old file is kept as config.json.bak),
+        then the bar starts anew."""
+        try:
+            if os.path.isfile(self.config_path):
+                os.replace(self.config_path, self.config_path + ".bak")
+        except OSError:
+            pass
+        lang = self.config.get("language")
+        self.config.clear()
+        if lang:
+            self.config["language"] = lang  # the reader keeps their language
+        self.save_config()
+        GLib.idle_add(self.restart, False)
+
+    def hide_part(self, mid):
+        self.layout_model().hide(mid)
+        self.release_layout_model()
+
+    def on_bar_right_click(self, g, _n, x, y):
+        """Right-click on a free spot or a part of the bar (not while editing; price cards and
+        regex entries keep their own right-click)."""
+        if self.editing:
+            return
+        w = self.layers.pick(x, y, Gtk.PickFlags.DEFAULT)
+        mid = None
+        parts = {id(v): k for k, v in self.modules.items()}
+        while w is not None and w is not self.layers:
+            if w.has_css_class("rate") or w.has_css_class("regex"):
+                return
+            if id(w) in parts:
+                mid = parts[id(w)]
+                break
+            w = w.get_parent()
+        g.set_state(Gtk.EventSequenceState.CLAIMED)
+        self.bar_menu(self.layers, x, y, mid)
+
+    def bar_menu(self, widget, x, y, mid):
+        """Right-click on the bar: edit, hide this part, theme, settings, quit."""
+        menu = Gio.Menu()
+        top = Gio.Menu()
+        top.append(T("Edit the bar…"), "app.edit")
+        if mid and self.layout_model().can_move(mid, "hidden"):
+            top.append(T("Hide “{part}”", part=T(MODULES[mid]["name"])), f"app.hide-part::{mid}")
+        menu.append_section(None, top)
+        look = Gio.Menu()
+        for key, label in THEMES:
+            look.append(T(label), f"app.theme::{key}")
+        menu.append_submenu(T("Theme"), look)
+        end = Gio.Menu()
+        end.append(T("Settings…"), "app.settings")
+        end.append(T("Quit"), "app.quit-bar")
+        menu.append_section(None, end)
+        pop = Gtk.PopoverMenu.new_from_model(menu)
+        pop.set_parent(widget)
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
+        pop.set_pointing_to(rect)
+        pop.set_has_arrow(False)
+
+        def closed(p):
+            GLib.idle_add(lambda: (p.unparent(), False)[1])
+            if not self.editing:
+                self.release_layout_model()
+
+        pop.connect("closed", closed)
+        pop.popup()
 
     def apply_layout_model(self, model):
         self.set_bar_layout(model.layers_only(), model.sizes, model.statues)
@@ -1077,6 +1174,7 @@ class PoeBar(Gtk.Application):
             return
         self.config["theme"] = value
         self.save_config()
+        self.theme_action.set_state(GLib.Variant("s", value))
         self.apply_theme()
         self.tier_key = None
         self.apply_tier(force=True)  # statues and the room they take
@@ -1568,14 +1666,9 @@ class PoeBar(Gtk.Application):
         lang = self.config.get("language", "auto")
         languages = [{"label": T(label) if key == "auto" else label, "radio": True, "state": lang == key,
                       "on": lambda e, k=key: self.set_language(k)} for key, label in i18n.CHOICES]
-        return [
-            {"label": self.tray_status(), "enabled": False},
-            {"separator": True},
-            {"label": T("Show the bar without the game"), "check": True, "state": self.force_show,
-             "on": lambda e: self.toggle_show()},
-            *([{"label": T("Browser over the game: show / hide"),
-                "on": lambda e: self.on_browser_toggle(None)}] if not self.standalone else []),
-            *([{"label": T("Placement"), "children": [
+        windows_menus = []
+        if edition.WINDOWS and hasattr(self.layout, "set_free"):
+            windows_menus = [{"label": T("Placement"), "children": [
                 {"label": T("Bottom edge of the screen, over the taskbar"), "radio": True,
                  "state": self.placement() == "bottom", "on": lambda e: self.set_placement("bottom")},
                 {"label": T("Above the taskbar"), "radio": True,
@@ -1583,6 +1676,10 @@ class PoeBar(Gtk.Application):
                 {"label": T("Free: drag to move, drag the edges to resize"), "radio": True,
                  "state": self.placement() == "free", "on": lambda e: self.set_placement("free")},
                 {"separator": True},
+                {"label": T("Fit the game window above the bar"), "check": True,
+                 "state": bool(self.config.get("fit_game", True)),
+                 "enabled": self.placement() == "bottom", "on": lambda e: self.set_fit_game(
+                     not self.config.get("fit_game", True))},
                 {"label": T("Back to the bottom of the screen"), "enabled": self.is_free(),
                  "on": lambda e: self.reset_placement()},
             ]}, {"label": T("Width"), "children": [
@@ -1593,27 +1690,39 @@ class PoeBar(Gtk.Application):
                 {"label": T(label), "radio": True, "state": self.config.get("bar_align", "center") == key,
                  "enabled": not self.is_free(), "on": lambda e, k=key: self.set_bar_width(align=k)}
                 for key, label in (("left", "Left"), ("center", "Centered"), ("right", "Right"))
-            ]}, {"label": T("Fit the game window above the bar"), "check": True,
-                 "state": bool(self.config.get("fit_game", True)),
-                 "enabled": self.placement() == "bottom", "on": lambda e: self.set_fit_game(
-                     not self.config.get("fit_game", True))},
-            ] if edition.WINDOWS and hasattr(self.layout, "set_free") else []),
-            {"label": T("Height"), "children": heights},
-            {"label": T("Screen"), "children": screens_menu},
-            {"label": T("Font size"), "children": sizes},
-            {"label": T("Theme"), "children": [
-                {"label": T(label), "radio": True, "state": self.config.get("theme", "salon") == key,
-                 "on": lambda e, k=key: self.set_theme(k)} for key, label in THEMES]},
-            {"label": T("Language / Sprache"), "children": languages},
-            {"label": T("Start with login"), "check": True, "state": autostart.enabled(),
-             "enabled": bool(autostart.program_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
+            ]}]
+        themes = [{"label": T(label), "radio": True, "state": self.config.get("theme", "salon") == key,
+                   "on": lambda e, k=key: self.set_theme(k)} for key, label in THEMES]
+        # top: what you do while playing; then how it looks and where it sits; settings and quit last
+        return [
+            {"label": self.tray_status(), "enabled": False},
             {"separator": True},
+            {"label": T("Show the bar without the game"), "check": True, "state": self.force_show,
+             "on": lambda e: self.toggle_show()},
             {"label": T("Finish editing") if self.editing else T("Edit the bar…"),
              "on": lambda e: self.end_edit() if self.editing else self.start_edit()},
-            {"label": T("Customize the bar (list)…"), "on": lambda e: self.open_customize()},
+            *self.tray_extra_items(),
+            *([{"label": T("Browser over the game: show / hide"),
+                "on": lambda e: self.on_browser_toggle(None)}] if not self.standalone else []),
+            {"separator": True},
+            {"label": T("Appearance"), "children": [
+                {"label": T("Theme"), "children": themes},
+                {"label": T("Font size"), "children": sizes},
+                {"label": T("Height"), "children": heights},
+            ]},
+            {"label": T("Screen"), "children": screens_menu},
+            *windows_menus,
+            {"label": T("Language / Sprache"), "children": languages},
+            {"separator": True},
+            {"label": T("Start with login"), "check": True, "state": autostart.enabled(),
+             "enabled": bool(autostart.program_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
             {"label": T("Settings…"), "on": lambda e: self.open_settings()},
             {"label": T("Quit"), "on": lambda e: self.quit()},
         ]
+
+    def tray_extra_items(self):
+        """Entries for optional parts (the Twitch chat adds its switch here)."""
+        return []
 
     def toggle_show(self):
         self.force_show = not self.force_show
@@ -1705,6 +1814,9 @@ class PoeBar(Gtk.Application):
         center.add_overlay(self.edit_overlay)
         self.edit_toolbar = EditToolbar(self, self.edit_overlay)
         center.add_overlay(self.edit_toolbar)
+        rclick = Gtk.GestureClick(button=3)  # bubble phase: the parts' own right-clicks come first
+        rclick.connect("pressed", self.on_bar_right_click)
+        self.layers_rclick = rclick
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_edit_key)
@@ -1738,6 +1850,7 @@ class PoeBar(Gtk.Application):
         for name, box in self.layer_boxes.items():
             self.layers.add_named(box, name)
         root.append(self.layers)
+        self.layers.add_controller(self.layers_rclick)
 
         # link grid (takes the room the other sections leave)
         # rows of equal height, each as wide as the whole block (see render_game)

@@ -21,7 +21,7 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 - **Language:** English or German
 - **Customizable, right on the bar:** *Edit the bar…* (tray) dims the bar and frames its parts: drag a part to another place, onto a layer tab (Main / Chart / Guide) or onto the *Hidden* tray; drag a part's right edge for its width; × hides it, right-click for more; Undo (Ctrl+Z), Default, statues, Done (Esc). *Customize the bar (list)…* shows the same as lists in a window
 - **Window layout:** game on top, bar below, browser over the game, always on the main display
-- **Settings (gear button or `--settings`):** bar height with live resizing of the game window, monitor, font size, animations, browser
+- **Settings (gear button, tray or `--settings`):** in pages: General, Bar, Zone guide, Links (with an editor for your own links), Twitch, Advanced (path to Client.txt, config folder, reset all); right-click on the bar for the quick menu
 - **Any resolution:** five layouts from 1366 px wide to ultrawide and 4K; re-arranges itself when the resolution changes
 - **Light on resources:** about 0.5 % of one CPU core with animations, 0.0 % without
 

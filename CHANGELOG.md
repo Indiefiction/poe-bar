@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Settings in pages with a sidebar: General, Bar, Zone guide, Links, Twitch, Advanced (the last page shown is remembered). New: a link editor for your own links per game (name, URL, drag to reorder, delete; wrong URLs are marked), the path to Client.txt with a file chooser, open the config folder, reset all settings (with a question first; the old file is kept as config.json.bak), version
+- Tray menu in a new order: show the bar, edit the bar at the top; Appearance (theme, font size, height), screen, language and, on Windows, placement and width; settings and quit last
+- Right-click on the bar: edit the bar, hide this part, theme, settings, quit (price cards and regex entries keep their own right-click)
 - Edit mode on the bar (*Edit the bar…*): the parts get frames and names; drag them to another place, onto a layer tab or onto the Hidden tray (and back from it), drag a part's right edge for its width (5 % steps, live), × hides, right-click: hide, move to a layer, reset the width. Undo up to 30 steps (Ctrl+Z), Default, statues, Done (Esc). Without a game the bar shows for editing and hides again after. The list window and the edit mode share their rules and stay in step.
 - PoE 2: Renly's Tools (https://renlys.tools/) instead of poe2.re as the regex site, on its link button and in the regex clipboard's hints.
 - Calm theme for less visual clutter (*Theme* in the tray menu and the settings): no statues, frieze or pilasters, no marble, gradients, shadows or glow; flat dark surfaces with thin borders, plain sans type, the game's colour only as a fine accent. *Salon* (the marble gallery) stays the default.

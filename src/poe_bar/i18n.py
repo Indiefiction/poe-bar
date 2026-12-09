@@ -404,4 +404,44 @@ DE = {
     "Edit on the bar": "Auf der Bar bearbeiten",
     "Drag the parts around on the bar itself": "Die Teile direkt auf der Bar verschieben",
     "drop parts here": "Teile hierher ziehen",
+    # --- settings pages, link editor, menus
+    "General": "Allgemein",
+    "Bar": "Bar",
+    "Advanced": "Erweitert",
+    "Twitch": "Twitch",
+    "Appearance": "Aussehen",
+    "As lists…": "Als Listen…",
+    "Parts of the bar": "Teile der Bar",
+    "Move, hide and resize the parts of the bar and its layers: drag them on the bar, or arrange them as lists.":
+        "Teile der Bar und ihrer Ebenen verschieben, ausblenden und in der Breite ändern: direkt auf der Bar "
+        "ziehen oder als Listen anordnen.",
+    "Your own links": "Eigene Links",
+    "Shown after the bar's own links, per game. Drag a row to change the order.":
+        "Erscheinen nach den Links der Bar, je Spiel. Eine Zeile ziehen, um die Reihenfolge zu ändern.",
+    "Twitch chat": "Twitch-Chat",
+    "Coming with the Twitch chat module.": "Kommt mit dem Twitch-Chat-Modul.",
+    "found by itself": "wird selbst gefunden",
+    "Choose…": "Auswählen…",
+    "Client.txt ({game})": "Client.txt ({game})",
+    "Only if the bar does not find the game's log by itself (logs/Client.txt in the game's folder). Empty: found by itself.":
+        "Nur nötig, wenn die Bar das Log des Spiels nicht selbst findet (logs/Client.txt im Spielordner). "
+        "Leer: wird selbst gefunden.",
+    "Choose the game's Client.txt": "Client.txt des Spiels auswählen",
+    "Open the config folder": "Konfigurationsordner öffnen",
+    "Reset all settings…": "Alle Einstellungen zurücksetzen…",
+    "Settings file": "Einstellungsdatei",
+    "Version": "Version",
+    "Reset all settings?": "Alle Einstellungen zurücksetzen?",
+    "Every setting, your own links, the layout of the bar and the regex entries go back to the defaults. The bar starts anew.":
+        "Alle Einstellungen, eigenen Links, die Anordnung der Bar und die Regex-Einträge kehren zum Standard "
+        "zurück. Die Bar startet neu.",
+    "Reset": "Zurücksetzen",
+    "+ Add link": "+ Link hinzufügen",
+    "No links of your own yet.": "Noch keine eigenen Links.",
+    "Drag to change the order": "Ziehen, um die Reihenfolge zu ändern",
+    "Further up (further left on the bar)": "Weiter nach oben (auf der Bar weiter links)",
+    "Further down (further right on the bar)": "Weiter nach unten (auf der Bar weiter rechts)",
+    "Delete this link": "Diesen Link löschen",
+    "A link starts with https:// (or http://)": "Ein Link beginnt mit https:// (oder http://)",
+    "Hide “{part}”": "„{part}“ ausblenden",
 }

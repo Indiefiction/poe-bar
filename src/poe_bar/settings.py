@@ -1,5 +1,11 @@
-"""Settings window: bar height (the game window follows live), monitor, type size, animations, game log,
-browser (PC edition) or autostart (AppImage edition).
+"""Settings window, in pages with a sidebar (the last page shown is remembered):
+  General   language, theme, font size, animations, site icons, autostart
+  Bar       height (the game window follows live), placement, width and game window (Windows),
+            screen, editing the bar's parts, statues
+  Guide     zone guide: when it shows, optional rewards, route, mode, bandits
+  Links     where links open (PC edition) and your own links (link editor)
+  Twitch    the read-only Twitch chat (twitch.py)
+  Advanced  game log, path to Client.txt, the config folder, reset everything, version
 
 Every change is saved to config.json at once and applied without a restart.
 """
@@ -10,7 +16,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import i18n  # noqa: E402
 from .i18n import T  # noqa: E402
@@ -23,24 +29,34 @@ class SettingsWindow(Gtk.Window):
         super().__init__(title=T("PoE Bar – Settings"))
         self.app = app
         self.add_css_class("settings")
-        self.set_default_size(620, -1)
-        self.set_resizable(False)
+        self.set_default_size(880, 600)
         self.pending = None
         if app.win is not None and app.win.get_visible():
             self.set_transient_for(app.win)
 
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        for m in (box.set_margin_start, box.set_margin_end, box.set_margin_top, box.set_margin_bottom):
-            m(22)
-        self.set_child(box)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for m in (outer.set_margin_start, outer.set_margin_end, outer.set_margin_top, outer.set_margin_bottom):
+            m(18)
+        self.set_child(outer)
         title = Gtk.Label(label=T("Settings"), xalign=0)
         title.add_css_class("set-title")
-        box.append(title)
-
-        self.grid = Gtk.Grid(row_spacing=10, column_spacing=18)
-        box.append(self.grid)
+        outer.append(title)
+        body = Gtk.Box(spacing=16)
+        body.set_vexpand(True)
+        outer.append(body)
+        self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=150)
+        self.pages.set_hexpand(True)
+        side = Gtk.StackSidebar(stack=self.pages)
+        side.add_css_class("set-sidebar")
+        side.set_size_request(170, -1)
+        body.append(side)
+        body.append(self.pages)
+        self.grid = None
         self.row = 0
 
+        # ===== General
+        self.page("general", T("General"))
+        # (pages: see the module docstring)
         # --- language (in both languages, so either reader finds it)
         self.langs = [key for key, _l in i18n.CHOICES]
         self.lang = Gtk.DropDown.new_from_strings([T(label) if key == "auto" else label
@@ -53,6 +69,52 @@ class SettingsWindow(Gtk.Window):
         self.add_row("Sprache / Language" if i18n.LANG == "de" else "Language / Sprache", self.lang,
                      self.hint(T("The bar starts anew in the chosen language.")))
 
+        # --- theme: the marble gallery, or calm (less visual clutter)
+        from .app import THEMES
+        self.themes = [key for key, _l in THEMES]
+        self.theme = Gtk.DropDown.new_from_strings([T(label) for _k, label in THEMES])
+        want = app.config.get("theme", "salon")
+        self.theme.set_selected(self.themes.index(want) if want in self.themes else 0)
+        self.theme.set_halign(Gtk.Align.START)
+        self.theme.connect("notify::selected", lambda dd, _p: self.app.set_theme(self.themes[dd.get_selected()]))
+        self.add_row(T("Theme"), self.theme,
+                     self.hint(T("Calm: no statues, mouldings or marble, flat surfaces and plain type.")))
+
+        # --- type size
+        self.sizes = ["auto", "small", "medium", "large"]
+        self.fsize = Gtk.DropDown.new_from_strings([T("automatic (small below 160 px height)"), T("small"),
+                                                    T("medium"), T("large (bar of 170 px or more)")])
+        want = app.config.get("font_size", "auto")
+        self.fsize.set_selected(self.sizes.index(want) if want in self.sizes else 0)
+        self.fsize.connect("notify::selected", lambda dd, _p: self.app.set_font_size(self.sizes[dd.get_selected()]))
+        self.add_row(T("Font size"), self.fsize)
+
+        # --- animations
+        self.anim = Gtk.Switch(active=bool(app.config.get("animations", True)))
+        self.anim.set_halign(Gtk.Align.START)
+        self.anim.connect("notify::active", self.on_anim)
+        self.add_row(T("Animations"), self.anim,
+                     self.hint(T("Short effects every 16–31 s (≈ 0.5 % of one CPU core). Off: 0 %.")))
+
+        # --- site icons on the link buttons
+        self.sicons = Gtk.Switch(active=bool(app.config.get("site_icons", True)))
+        self.sicons.set_halign(Gtk.Align.START)
+        self.sicons.connect("notify::active", lambda sw, _p: self.app.set_site_icons(sw.get_active()))
+        self.add_row(T("Site icons"), self.sicons,
+                     self.hint(T("Each site's icon on its link button, fetched once from that site and cached.")))
+
+        # --- start with the desktop (AppImage edition)
+        if app.standalone:
+            from .autostart import program_path, enabled
+            self.autostart = Gtk.Switch(active=enabled())
+            self.autostart.set_halign(Gtk.Align.START)
+            self.autostart.set_sensitive(bool(program_path()))
+            self.autostart.connect("notify::active", lambda sw, _p: self.app.set_autostart(sw.get_active()))
+            self.add_row(T("Autostart"), self.autostart,
+                         self.hint(T("Starts in the tray when you log in; the bar appears as soon as PoE runs.")))
+
+        # ===== Bar
+        self.page("bar", T("Bar"))
         # --- height of the bar = gap below the game
         mw, mh = app.monitor_size()
         current = app.bar_height(mh)
@@ -156,64 +218,26 @@ class SettingsWindow(Gtk.Window):
         self.monitor.connect("notify::selected", self.on_monitor)
         self.add_row(T("Screen"), self.monitor)
 
-        # --- layout: which parts, in which layer, in which order, how wide
-        cust = Gtk.Button(label=T("Customize the bar…"))
-        cust.set_halign(Gtk.Align.START)
-        cust.connect("clicked", lambda *_: self.app.open_customize())
-        self.add_row(T("Layout"), cust, self.hint(T("Move, hide and resize the parts of the bar and its layers.")))
+        # --- the bar's parts: edit them on the bar itself, or as lists in a window
+        lrow = Gtk.Box(spacing=10)
+        edit = Gtk.Button(label=T("Edit on the bar"))
+        edit.add_css_class("suggested-action")
+        edit.set_tooltip_text(T("Drag the parts around on the bar itself"))
+        edit.connect("clicked", lambda *_: (self.app.start_edit(), self.close()))
+        lst = Gtk.Button(label=T("As lists…"))
+        lst.connect("clicked", lambda *_: self.app.open_customize())
+        lrow.append(edit)
+        lrow.append(lst)
+        self.add_row(T("Parts of the bar"), lrow,
+                     self.hint(T("Move, hide and resize the parts of the bar and its layers: drag them on the bar, "
+                                 "or arrange them as lists.")))
+        self.statues_sw = Gtk.Switch(active=bool(app.config.get("statues", True)))
+        self.statues_sw.set_halign(Gtk.Align.START)
+        self.statues_sw.connect("notify::active", lambda sw, _p: self.app.set_statues(sw.get_active()))
+        self.add_row(T("Statues"), self.statues_sw, self.hint(T("Statues at both ends (on wide screens)")))
 
-        # --- theme: the marble gallery, or calm (less visual clutter)
-        from .app import THEMES
-        self.themes = [key for key, _l in THEMES]
-        self.theme = Gtk.DropDown.new_from_strings([T(label) for _k, label in THEMES])
-        want = app.config.get("theme", "salon")
-        self.theme.set_selected(self.themes.index(want) if want in self.themes else 0)
-        self.theme.set_halign(Gtk.Align.START)
-        self.theme.connect("notify::selected", lambda dd, _p: self.app.set_theme(self.themes[dd.get_selected()]))
-        self.add_row(T("Theme"), self.theme,
-                     self.hint(T("Calm: no statues, mouldings or marble, flat surfaces and plain type.")))
-
-        # --- type size
-        self.sizes = ["auto", "small", "medium", "large"]
-        self.fsize = Gtk.DropDown.new_from_strings([T("automatic (small below 160 px height)"), T("small"),
-                                                    T("medium"), T("large (bar of 170 px or more)")])
-        want = app.config.get("font_size", "auto")
-        self.fsize.set_selected(self.sizes.index(want) if want in self.sizes else 0)
-        self.fsize.connect("notify::selected", lambda dd, _p: self.app.set_font_size(self.sizes[dd.get_selected()]))
-        self.add_row(T("Font size"), self.fsize)
-
-        # --- start with the desktop (AppImage edition)
-        if app.standalone:
-            from .autostart import program_path, enabled
-            self.autostart = Gtk.Switch(active=enabled())
-            self.autostart.set_halign(Gtk.Align.START)
-            self.autostart.set_sensitive(bool(program_path()))
-            self.autostart.connect("notify::active", lambda sw, _p: self.app.set_autostart(sw.get_active()))
-            self.add_row(T("Autostart"), self.autostart,
-                         self.hint(T("Starts in the tray when you log in; the bar appears as soon as PoE runs.")))
-
-        # --- animations
-        self.anim = Gtk.Switch(active=bool(app.config.get("animations", True)))
-        self.anim.set_halign(Gtk.Align.START)
-        self.anim.connect("notify::active", self.on_anim)
-        self.add_row(T("Animations"), self.anim,
-                     self.hint(T("Short effects every 16–31 s (≈ 0.5 % of one CPU core). Off: 0 %.")))
-
-        # --- site icons on the link buttons
-        self.sicons = Gtk.Switch(active=bool(app.config.get("site_icons", True)))
-        self.sicons.set_halign(Gtk.Align.START)
-        self.sicons.connect("notify::active", lambda sw, _p: self.app.set_site_icons(sw.get_active()))
-        self.add_row(T("Site icons"), self.sicons,
-                     self.hint(T("Each site's icon on its link button, fetched once from that site and cached.")))
-
-        # --- game log (run panel)
-        self.glog = Gtk.Switch(active=bool(app.config.get("game_log", True)))
-        self.glog.set_halign(Gtk.Align.START)
-        self.glog.connect("notify::active", lambda sw, _p: self.app.set_game_log(sw.get_active()))
-        self.add_row(T("Game log"), self.glog,
-                     self.hint(T("Area, map timer and deaths from the game's logs/Client.txt. "
-                                 "Read only, nothing leaves your PC.")))
-
+        # ===== Zone guide
+        self.page("guide", T("Zone guide"))
         # --- zone guide (second layer; needs the game log)
         grow = Gtk.Box(spacing=10)
         self.gauto = Gtk.CheckButton(label=T("show by itself in the campaign"),
@@ -254,6 +278,8 @@ class SettingsWindow(Gtk.Window):
         mrow.append(self.gsource)
         self.add_row(T("Guide route"), mrow)
 
+        # ===== Links
+        self.page("links", T("Links"))
         # --- where links open (PC edition; the AppImage always uses the default browser)
         self.browser = Gtk.DropDown.new_from_strings([T("Overlay over the game (own Firefox profile)"),
                                                       T("Default browser")])
@@ -261,6 +287,28 @@ class SettingsWindow(Gtk.Window):
         self.browser.connect("notify::selected", self.on_browser)
         if not app.standalone:
             self.add_row(T("Open links in"), self.browser)
+
+        from .linkeditor import LinkEditor
+        self.links_editor = LinkEditor(app)
+        self.add_wide(T("Your own links"), self.links_editor,
+                      self.hint(T("Shown after the bar's own links, per game. Drag a row to change the order.")))
+
+        # ===== Twitch (twitch.py)
+        self.page("twitch", T("Twitch"))
+        self.build_twitch_page()
+
+        # ===== Advanced
+        self.page("advanced", T("Advanced"))
+        # --- game log (run panel)
+        self.glog = Gtk.Switch(active=bool(app.config.get("game_log", True)))
+        self.glog.set_halign(Gtk.Align.START)
+        self.glog.connect("notify::active", lambda sw, _p: self.app.set_game_log(sw.get_active()))
+        self.add_row(T("Game log"), self.glog,
+                     self.hint(T("Area, map timer and deaths from the game's logs/Client.txt. "
+                                 "Read only, nothing leaves your PC.")))
+
+        self.build_advanced_page()
+
 
         foot = Gtk.Box(spacing=8)
         foot.set_halign(Gtk.Align.END)
@@ -276,7 +324,128 @@ class SettingsWindow(Gtk.Window):
         close.connect("clicked", lambda *_: self.close())
         foot.append(path)
         foot.append(close)
-        box.append(foot)
+        outer.append(foot)
+        want = app.config.get("settings_page", "general")
+        if self.pages.get_child_by_name(want) is not None:
+            self.pages.set_visible_child_name(want)
+        self.pages.connect("notify::visible-child-name", self.on_page)
+
+    # --- pages
+    def page(self, name, title):
+        """A new page; the rows that follow go into it (it scrolls when it is long)."""
+        self.grid = Gtk.Grid(row_spacing=10, column_spacing=18)
+        for m in (self.grid.set_margin_start, self.grid.set_margin_end, self.grid.set_margin_bottom):
+            m(6)
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sc.set_child(self.grid)
+        sc.set_vexpand(True)
+        self.pages.add_titled(sc, name, title)
+        self.row = 0
+
+    def on_page(self, stack, _pspec):
+        self.app.config["settings_page"] = stack.get_visible_child_name()
+        self.app.save_config()
+
+    def add_wide(self, label, widget, hint=None):
+        """A row whose widget takes the whole width (under its label)."""
+        lbl = Gtk.Label(label=label, xalign=0)
+        lbl.add_css_class("set-label")
+        self.grid.attach(lbl, 0, self.row, 2, 1)
+        self.row += 1
+        if hint is not None:
+            self.grid.attach(hint, 0, self.row, 2, 1)
+            self.row += 1
+        widget.set_hexpand(True)
+        self.grid.attach(widget, 0, self.row, 2, 1)
+        self.row += 1
+
+    def build_twitch_page(self):
+        self.add_row(T("Twitch chat"), self.hint(T("Coming with the Twitch chat module.")))
+
+    def build_advanced_page(self):
+        """Path to Client.txt, the config folder, reset everything, version."""
+        from . import gamelog
+        game = self.app.current_game()
+        lrow = Gtk.Box(spacing=8)
+        self.logpath = Gtk.Entry()
+        self.logpath.set_hexpand(True)
+        self.logpath.set_text(self.app.config.get(f"client_log_{game}", ""))
+        self.logpath.set_placeholder_text(T("found by itself"))
+        self.logpath.connect("changed", lambda e: self.set_log_path(game, e.get_text().strip()))
+        pick = Gtk.Button(label=T("Choose…"))
+        pick.connect("clicked", lambda *_: self.pick_log(game))
+        lrow.append(self.logpath)
+        lrow.append(pick)
+        self.add_row(T("Client.txt ({game})", game=gamelog.GAME_DIRS.get(game, game) if hasattr(gamelog, "GAME_DIRS") else game),
+                     lrow, self.hint(T("Only if the bar does not find the game's log by itself (logs/Client.txt in "
+                                       "the game's folder). Empty: found by itself.")))
+        frow = Gtk.Box(spacing=8)
+        folder = Gtk.Button(label=T("Open the config folder"))
+        folder.connect("clicked", lambda *_: self.open_folder())
+        reset = Gtk.Button(label=T("Reset all settings…"))
+        reset.add_css_class("destructive-action")
+        reset.connect("clicked", lambda *_: self.confirm_reset())
+        frow.append(folder)
+        frow.append(reset)
+        self.add_row(T("Settings file"), frow)
+        from .app import __version__
+        ver = Gtk.Box(spacing=10)
+        ver.append(Gtk.Label(label=f"PoE Bar {__version__}", xalign=0))
+        site = Gtk.Button(label="github.com/Indiefiction/poe-bar")  # (a text link would take the bar's .link style)
+        site.add_css_class("flat")
+        site.connect("clicked", lambda *_: self.app.open_external("https://github.com/Indiefiction/poe-bar"))
+        ver.append(site)
+        self.add_row(T("Version"), ver)
+
+    def set_log_path(self, game, path):
+        if path:
+            self.app.config[f"client_log_{game}"] = path
+        else:
+            self.app.config.pop(f"client_log_{game}", None)
+        self.app.save_config()
+
+    def pick_log(self, game):
+        dlg = Gtk.FileDialog(title=T("Choose the game's Client.txt"))
+        flt = Gtk.FileFilter()
+        flt.add_pattern("Client.txt")
+        flt.add_pattern("*.txt")
+        store = Gio.ListStore.new(Gtk.FileFilter)
+        store.append(flt)
+        dlg.set_filters(store)
+
+        def done(d, res):
+            try:
+                f = d.open_finish(res)
+            except GLib.Error:
+                return
+            if f is not None and f.get_path():
+                self.logpath.set_text(f.get_path())
+
+        dlg.open(self, None, done)
+
+    def open_folder(self):
+        from .config import CONFIG_DIR
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        if sys.platform == "win32":
+            os.startfile(CONFIG_DIR)  # noqa: S606 (the user's own config folder)
+        else:
+            Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(CONFIG_DIR, None), None)
+
+    def confirm_reset(self):
+        dlg = Gtk.AlertDialog(message=T("Reset all settings?"),
+                              detail=T("Every setting, your own links, the layout of the bar and the regex "
+                                       "entries go back to the defaults. The bar starts anew."),
+                              buttons=[T("Cancel"), T("Reset")], cancel_button=0, default_button=0)
+
+        def done(d, res):
+            try:
+                if d.choose_finish(res) == 1:
+                    self.app.reset_all_settings()
+            except GLib.Error:
+                pass
+
+        dlg.choose(self, None, done)
 
     # --- layout helpers
     @staticmethod
