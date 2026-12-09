@@ -1190,7 +1190,7 @@ class PoeBar(Gtk.Application):
             self.win.add_css_class("calm")
         else:
             self.win.remove_css_class("calm")
-        self.frieze.set_visible(not calm)
+        self.frieze.set_visible(False)  # not shown in either theme
         for p in self.pilaster_pool:
             p.set_visible(not calm)
 
@@ -1837,7 +1837,7 @@ class PoeBar(Gtk.Application):
         return False
 
     def build(self):
-        # [niche Venus] [frieze over: the shown layer's modules, pilasters between them] [niche Diana]
+        # [niche Venus] [the shown layer's modules, pilasters between them] [niche Diana]
         outer = Gtk.Box()
         outer.add_css_class("barroot")
         self.barbox = root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
@@ -1852,7 +1852,8 @@ class PoeBar(Gtk.Application):
         center = Gtk.Overlay()
         center.set_hexpand(True)
         center.set_child(root)
-        center.add_overlay(self.frieze)
+        # (the frieze along the top, with its running Greek key, is no longer shown: the object
+        # stays for the code that tells it about pilasters and the game, it is just not in the bar)
         from .editmode import EditOverlay, EditToolbar
         self.edit_overlay = EditOverlay(self)
         center.add_overlay(self.edit_overlay)
@@ -2009,7 +2010,7 @@ class PoeBar(Gtk.Application):
                         "gzone": self.gzone, "gnow": self.g_now, "gnext": self.g_next,
                         "ginfo": self.g_info, "gspeed": self.gspeed, "twitch": self.chatview}
         self.structure = None
-        self.animated = [self.statue_l, self.statue_r, self.frieze]
+        self.animated = [self.statue_l, self.statue_r]
         for n in (self.statue_l, self.statue_r):
             n.kick = self.kick_anim
 
