@@ -27,6 +27,7 @@ from .gallery import Frieze, Niche, Pilaster
 from .gfx import ANIM, DECO, anim_time, grey_icon, marble_texture
 from .i18n import T
 from .layout import make_layout
+from .layoutmodel import LayoutModel
 from .layout.dock import named_monitors
 from .settings import HEIGHT_MAX, HEIGHT_MIN, SettingsWindow
 from .style import CSS
@@ -505,6 +506,11 @@ class PoeBar(Gtk.Application):
         self.resize_src = None
         self.rect_src = None     # Windows, free placement: remembers where the user put the bar
         self.cursor_name = None
+        self.MODULES, self.LAYERS = MODULES, LAYERS  # for the editors
+        self._layout_model = None  # the arrangement while an editor is open (layoutmodel.py)
+        self.editing = False       # edit mode on the bar (editmode.py)
+        self.edit_forced = False   # the bar was shown only for editing
+        self.edit_overlay = self.edit_toolbar = None
         self.game_src = None     # Windows: fits the game window above the bar while it runs
         self.game_hwnd = None    # Windows: the game window PoE Bar made borderless
         self.game_fixes = 0
@@ -638,6 +644,17 @@ class PoeBar(Gtk.Application):
             self.set_placement(name)
         elif name == "width":
             self.set_bar_width(int(arg))
+        elif name == "edit":
+            self.start_edit()
+        elif name == "editdone":
+            self.end_edit()
+        elif name == "editundo":
+            info["undone"] = self.layout_model().undo()
+        elif name == "edithide":
+            info["ok"] = self.layout_model().hide(arg)
+        elif name == "editmove":  # mid:layer:index
+            mid, layer, index = arg.split(":")
+            info["ok"] = self.layout_model().move(mid, layer, int(index))
         elif name == "drag":  # EDGE:dx:dy (EDGE "MOVE" moves); the mouse travels there in 0.6 s
             edge, dx, dy = arg.split(":")
             dock = getattr(self.layout, "dock", None)
@@ -662,7 +679,10 @@ class PoeBar(Gtk.Application):
         def record():
             dock = getattr(self.layout, "dock", None)
             c = self.win.get_child()
-            info.update({"rect": dock.current_rect() if dock else None,
+            info.update({"editing": self.editing,
+                         "layers": {k: [m for m in v if self.modules[m].get_parent() is not None]
+                                    for k, v in self.bar_layout().items()},
+                         "rect": dock.current_rect() if dock else None,
                          "screen": dock.screen if dock else None,
                          "bar_height_px": dock.phys_height if dock else None,
                          "bar_size": list(self.bar_size()),
@@ -763,8 +783,95 @@ class PoeBar(Gtk.Application):
             return
         from .customize import CustomizeWindow
         self.customize_win = CustomizeWindow(self)
-        self.customize_win.connect("close-request", lambda *_: setattr(self, "customize_win", None) or False)
+
+        def closed(*_):
+            self.customize_win = None
+            self.release_layout_model()
+            return False
+
+        self.customize_win.connect("close-request", closed)
         self.customize_win.present()
+
+    # --- editing the arrangement: one LayoutModel for the list window and the edit mode
+    def layout_model(self):
+        if self._layout_model is None:
+            self._layout_model = LayoutModel(
+                MODULES, LAYERS, DEFAULT_LAYOUT, self.bar_layout(), self.hidden_modules(),
+                {m: self.module_size(m) for m in MODULES}, self.config.get("statues", True),
+                standalone=self.standalone, size_min=SIZE_MIN, size_max=SIZE_MAX,
+                on_apply=self.apply_layout_model)
+        return self._layout_model
+
+    def release_layout_model(self):
+        """No editor open any more: the next one starts from the saved arrangement."""
+        if not self.editing and getattr(self, "customize_win", None) is None:
+            self._layout_model = None
+
+    def apply_layout_model(self, model):
+        self.set_bar_layout(model.layers_only(), model.sizes, model.statues)
+        if self.editing:
+            self.edit_toolbar.sync()
+            self.edit_overlay.queue_draw()
+            for ms in (60, 320):  # the modules move once GTK has laid them out
+                GLib.timeout_add(ms, lambda: (self.edit_overlay.queue_draw(), False)[1])
+
+    def module_base_width(self, mid):
+        """A module's automatic width now (logical px, at 100 %), for the width handle."""
+        t, f = getattr(self, "tier_t", None), getattr(self, "tier_f", 1.0)
+        if t is None:
+            return self.modules[mid].get_width() or 100
+        base = t.get(MODULES[mid]["width"], 0)
+        if mid == "links" and "tools" not in self.bar_layout().get("market", []):
+            base += t["toggle"] + 26
+        return max(1, round(base * f))
+
+    def start_edit(self, *_):
+        """Edit mode on the bar. Without a game the bar is shown for it, and hidden again after."""
+        if self.editing:
+            return
+        self.editing = True
+        if not self.win.get_visible():
+            self.edit_forced = True
+            self.force_show = True
+            self.poll_game()
+        model = self.layout_model()
+        if self.edit_toolbar.sync not in model.listeners:
+            model.listeners.append(self.edit_toolbar.sync)
+        self.edit_overlay.set_visible(True)
+        self.edit_toolbar.set_visible(True)
+        self.edit_toolbar.sync()
+        self.edit_overlay.queue_draw()
+        self.win.present()
+        self.update_tray()
+
+    def end_edit(self, *_):
+        if not self.editing:
+            return
+        self.editing = False
+        if self.edit_overlay.drag:
+            self.edit_overlay.finish(0, 0)
+        model = self._layout_model
+        if model is not None and self.edit_toolbar.sync in model.listeners:
+            model.listeners.remove(self.edit_toolbar.sync)
+        self.edit_overlay.set_visible(False)
+        self.edit_toolbar.set_visible(False)
+        if self.edit_forced:
+            self.edit_forced = False
+            self.force_show = False
+            self.poll_game()
+        self.release_layout_model()
+        self.update_tray()
+
+    def on_edit_key(self, _c, keyval, _code, state):
+        if not self.editing:
+            return False
+        if keyval == Gdk.KEY_Escape:
+            self.end_edit()
+            return True
+        if keyval in (Gdk.KEY_z, Gdk.KEY_Z) and state & Gdk.ModifierType.CONTROL_MASK:
+            self.layout_model().undo()
+            return True
+        return False
 
     def apply_tier(self, force=False):
         """Fit the sections to the width of the main display, or of the bar itself when it is free."""
@@ -806,6 +913,7 @@ class PoeBar(Gtk.Application):
         """Apply tier `t` with its widths scaled by f (statues also by the height factor fh).
         Returns the sum of the scaled widths (what f can still shrink)."""
         tier_changed = name != self.tier
+        self.tier_t, self.tier_f = t, f  # (module_base_width: the edit mode's width handle)
         self.tier, self.rate_cols = name, t["rate_cols"]
         free = f != 1.0 or fh != 1.0
         total = 0
@@ -1175,7 +1283,7 @@ class PoeBar(Gtk.Application):
             return False
 
         def on_press(g, _n, x, y):
-            if not self.is_free():
+            if not self.is_free() or self.editing:
                 return
             edge = edge_at(x, y)
             if not edge and on_button(x, y):
@@ -1500,7 +1608,9 @@ class PoeBar(Gtk.Application):
             {"label": T("Start with login"), "check": True, "state": autostart.enabled(),
              "enabled": bool(autostart.program_path()), "on": lambda e: self.set_autostart(not autostart.enabled())},
             {"separator": True},
-            {"label": T("Customize the bar…"), "on": lambda e: self.open_customize()},
+            {"label": T("Finish editing") if self.editing else T("Edit the bar…"),
+             "on": lambda e: self.end_edit() if self.editing else self.start_edit()},
+            {"label": T("Customize the bar (list)…"), "on": lambda e: self.open_customize()},
             {"label": T("Settings…"), "on": lambda e: self.open_settings()},
             {"label": T("Quit"), "on": lambda e: self.quit()},
         ]
@@ -1590,6 +1700,15 @@ class PoeBar(Gtk.Application):
         center.set_hexpand(True)
         center.set_child(root)
         center.add_overlay(self.frieze)
+        from .editmode import EditOverlay, EditToolbar
+        self.edit_overlay = EditOverlay(self)
+        center.add_overlay(self.edit_overlay)
+        self.edit_toolbar = EditToolbar(self, self.edit_overlay)
+        center.add_overlay(self.edit_toolbar)
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.on_edit_key)
+        self.win.add_controller(keys)
         outer.append(self.statue_l)
         outer.append(center)
         outer.append(self.statue_r)
@@ -1901,6 +2020,9 @@ class PoeBar(Gtk.Application):
             self.render_chart_info()
         # the frieze puts its rosettes over the pilasters of the visible layer
         GLib.timeout_add(260, lambda: (self.frieze.queue_draw(), False)[1])
+        if self.editing:
+            self.edit_toolbar.sync()
+            GLib.timeout_add(260, lambda: (self.edit_overlay.queue_draw(), False)[1])
 
     def guide_step(self, delta):
         if self.gsession is not None:
@@ -1918,8 +2040,8 @@ class PoeBar(Gtk.Application):
         if not self.config.get("guide_auto", True) or self.gsession is None or self.runlog is None:
             return
         area = self.runlog.area
-        if area is None or self.layers.get_visible_child_name() == "chart":
-            return  # the chart stays until the user leaves it
+        if area is None or self.layers.get_visible_child_name() == "chart" or self.editing:
+            return  # the chart stays until the user leaves it; the editor keeps its layer
         self.show_layer("guide" if self.gsession.is_campaign(area[0]) else "market")
 
     @staticmethod

@@ -19,7 +19,7 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 - **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; *Chart ▸* or a click on a price card opens the chart layer: price history over 7 / 14 / 30 days or the league, low and high, all currencies to switch between
 - **Two themes:** *Salon* (dark marble, statues, mouldings) or *Calm* (flat, plain type, less visual clutter)
 - **Language:** English or German
-- **Customizable:** *Customize the bar…* (settings or tray) moves, hides and resizes every part of the bar and its layers (main, chart, guide) by drag and drop
+- **Customizable, right on the bar:** *Edit the bar…* (tray) dims the bar and frames its parts: drag a part to another place, onto a layer tab (Main / Chart / Guide) or onto the *Hidden* tray; drag a part's right edge for its width; × hides it, right-click for more; Undo (Ctrl+Z), Default, statues, Done (Esc). *Customize the bar (list)…* shows the same as lists in a window
 - **Window layout:** game on top, bar below, browser over the game, always on the main display
 - **Settings (gear button or `--settings`):** bar height with live resizing of the game window, monitor, font size, animations, browser
 - **Any resolution:** five layouts from 1366 px wide to ultrawide and 4K; re-arranges itself when the resolution changes

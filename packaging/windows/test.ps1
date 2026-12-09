@@ -104,4 +104,15 @@ foreach ($s in $r.steps) {
     }
 }
 
+# 5. edit mode on the bar: start it, move a part into the chart layer, undo, hide a part, finish
+$env:POEBAR_SELFTEST_STEPS = "edit,editmove=run:chart:1,editundo,edithide=links,editdone"
+$r = RunBar "5-edit" 20 @("--demo", "poe2") 10
+Remove-Item Env:POEBAR_SELFTEST_STEPS
+Check ($r.steps.Count -eq 5) "edit steps ran ($($r.steps.Count) of 5)"
+Check ($r.steps[0].editing) "edit mode started"
+Check ($r.steps[1].ok -and ($r.steps[1].layers.chart -contains "run") -and -not ($r.steps[1].layers.market -contains "run")) "part moved into the chart layer ($($r.steps[1].layers.chart -join ','))"
+Check ($r.steps[2].undone -and ($r.steps[2].layers.market -contains "run")) "undo brought it back ($($r.steps[2].layers.market -join ','))"
+Check ($r.steps[3].ok -and -not ($r.steps[3].layers.market -contains "links")) "part hidden ($($r.steps[3].layers.market -join ','))"
+Check (-not $r.steps[4].editing) "edit mode finished"
+
 if ($fail.Count) { throw "failed: $($fail -join '; ')" }

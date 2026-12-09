@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Edit mode on the bar (*Edit the bar…*): the parts get frames and names; drag them to another place, onto a layer tab or onto the Hidden tray (and back from it), drag a part's right edge for its width (5 % steps, live), × hides, right-click: hide, move to a layer, reset the width. Undo up to 30 steps (Ctrl+Z), Default, statues, Done (Esc). Without a game the bar shows for editing and hides again after. The list window and the edit mode share their rules and stay in step.
 - PoE 2: Renly's Tools (https://renlys.tools/) instead of poe2.re as the regex site, on its link button and in the regex clipboard's hints.
 - Calm theme for less visual clutter (*Theme* in the tray menu and the settings): no statues, frieze or pilasters, no marble, gradients, shadows or glow; flat dark surfaces with thin borders, plain sans type, the game's colour only as a fine accent. *Salon* (the marble gallery) stays the default.
 - Death counter: in the campaign the ☠ beside the run timer shows the session's deaths (every zone is a run of its own there, so the per-zone count fell back to 0 at the next zone); in maps it stays the deaths in this map, the tooltip shows both. The display-mode warning no longer hides the deaths.

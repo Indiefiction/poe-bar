@@ -7,7 +7,8 @@ with its layer menu. Its size is a factor on the automatic width (50-200 %). Loc
 stay in their layer and cannot be hidden: every layer keeps its way back and to the settings.
 
 Every change is applied to the bar at once and saved (config "layout", "module_size",
-"statues").
+"statues"). The rules and the undo history live in the LayoutModel (layoutmodel.py) that the
+edit mode on the bar (editmode.py) uses too; with both open, each follows the other.
 """
 import gi
 
@@ -17,7 +18,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, GObject, Gtk  # noqa: E402
 
-HIDDEN = "hidden"
+from .layoutmodel import HIDDEN  # noqa: E402
 
 
 class CustomizeWindow(Gtk.Window):
@@ -30,10 +31,11 @@ class CustomizeWindow(Gtk.Window):
         self.set_default_size(1180, -1)
         self.columns = [(key, T("{layer} layer", layer=T(label))) for key, label in LAYERS] + [(HIDDEN, T("Hidden"))]
         self.short = [T(label) for _k, label in LAYERS] + [T("Hidden")]  # for the layer menus
-        self.lay = {k: list(v) for k, v in app.bar_layout().items()}
-        self.lay[HIDDEN] = app.hidden_modules()
-        self.sizes = {mid: app.module_size(mid) for mid in MODULES}
+        self.model = app.layout_model()
+        self.model.listeners.append(self.on_model)
+        self.connect("close-request", self.on_close)
         self.pending = None
+        self.filling = False
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         for m in (box.set_margin_start, box.set_margin_end, box.set_margin_top, box.set_margin_bottom):
@@ -62,7 +64,7 @@ class CustomizeWindow(Gtk.Window):
             lb.add_css_class("boxed-list")
             lb.set_vexpand(True)
             lb.set_size_request(-1, 220)
-            placeholder = Gtk.Label(label="drop parts here", xalign=0.5)
+            placeholder = Gtk.Label(label=T("drop parts here"), xalign=0.5)
             placeholder.add_css_class("status")
             placeholder.set_margin_top(12)
             placeholder.set_margin_bottom(12)
@@ -75,9 +77,10 @@ class CustomizeWindow(Gtk.Window):
             self.lists[key] = lb
 
         foot = Gtk.Box(spacing=12)
-        self.statues = Gtk.Switch(active=bool(app.config.get("statues", True)))
+        self.statues = Gtk.Switch(active=self.model.statues)
         self.statues.set_valign(Gtk.Align.CENTER)
-        self.statues.connect("notify::active", lambda *_: self.apply())
+        self.statues.connect("notify::active",
+                             lambda sw, _p: self.filling or self.model.set_statues(sw.get_active()))
         sl = Gtk.Label(label=T("Statues at both ends (on wide screens)"), xalign=0)
         sl.set_hexpand(True)
         reset = Gtk.Button(label=T("Reset to default"))
@@ -86,13 +89,37 @@ class CustomizeWindow(Gtk.Window):
         close = Gtk.Button(label=T("Close"))
         close.add_css_class("range")
         close.connect("clicked", lambda *_: self.close())
-        for w in (self.statues, sl, reset, close):
+        undo = Gtk.Button(label=T("Undo"))
+        undo.add_css_class("range")
+        undo.connect("clicked", lambda *_: self.model.undo())
+        self.undo_btn = undo
+        edit = Gtk.Button(label=T("Edit on the bar"))
+        edit.add_css_class("range")
+        edit.set_tooltip_text(T("Drag the parts around on the bar itself"))
+        edit.connect("clicked", lambda *_: self.app.start_edit())
+        for w in (self.statues, sl, edit, undo, reset, close):
             foot.append(w)
         box.append(foot)
         self.fill()
 
     # --- the lists
+    @property
+    def lay(self):
+        return self.model.lay
+
+    def on_model(self, _model):
+        GLib.idle_add(lambda: (self.fill(), False)[1])  # not from inside a row's own signal
+
+    def on_close(self, *_):
+        if self.on_model in self.model.listeners:
+            self.model.listeners.remove(self.on_model)
+        return False
+
     def fill(self):
+        self.filling = True
+        self.statues.set_active(self.model.statues)
+        self.undo_btn.set_sensitive(self.model.can_undo())
+        self.filling = False
         for key, lb in self.lists.items():
             child = lb.get_first_child()
             while child:
@@ -133,7 +160,7 @@ class CustomizeWindow(Gtk.Window):
             right.set_sensitive(index < len(self.lay[key]) - 1)
             right.connect("clicked", lambda *_: self.shift(key, mid, 1))
             size = Gtk.SpinButton.new_with_range(self.SIZE_MIN * 100, self.SIZE_MAX * 100, 10)
-            size.set_value(round(self.sizes.get(mid, 1.0) * 100))
+            size.set_value(round(self.model.sizes.get(mid, 1.0) * 100))
             size.set_tooltip_text(T("Width in % of the automatic width"))
             size.connect("value-changed", lambda sp: self.on_size(mid, sp.get_value()))
             pct = Gtk.Label(label="%")
@@ -161,39 +188,13 @@ class CustomizeWindow(Gtk.Window):
         row.set_cursor_from_name("grab")
         return row
 
-    # --- changes
-    def key_of(self, mid):
-        for key, ids in self.lay.items():
-            if mid in ids:
-                return key
-        return None
-
+    # --- changes (all through the model: it applies them to the bar and tells both editors)
     def move(self, mid, to, index):
         """mid into column `to` at `index` (None: at the end)."""
-        locked = self.MODULES[mid].get("locked")
-        if locked and to != locked:
-            return False
-        frm = self.key_of(mid)
-        if frm is None:
-            return False
-        old = self.lay[frm].index(mid)
-        if frm == to and index is not None and index > old:
-            index -= 1
-        self.lay[frm].remove(mid)
-        dest = self.lay[to]
-        dest.insert(len(dest) if index is None else max(0, min(index, len(dest))), mid)
-        GLib.idle_add(lambda: (self.fill(), False)[1])  # not from inside the row's own signal
-        self.apply()
-        return True
+        return self.model.move(mid, to, index)
 
     def shift(self, key, mid, delta):
-        ids = self.lay[key]
-        i = ids.index(mid)
-        j = i + delta
-        if 0 <= j < len(ids):
-            ids[i], ids[j] = ids[j], ids[i]
-            GLib.idle_add(lambda: (self.fill(), False)[1])  # not from inside the button's own signal
-            self.apply()
+        self.model.shift(mid, delta)
 
     def on_drop(self, _target, value, _x, y, key, lb):
         mid = value if isinstance(value, str) else None
@@ -210,34 +211,16 @@ class CustomizeWindow(Gtk.Window):
         return self.move(mid, key, index)
 
     def on_size(self, mid, percent):
-        self.sizes[mid] = percent / 100
-        self.apply(delay=200)
+        if self.filling:
+            return
+        if self.pending:  # spinner clicks: one change, applied once they stop
+            GLib.source_remove(self.pending)
+        self.pending = GLib.timeout_add(250, self.apply_size, mid, percent)
+
+    def apply_size(self, mid, percent):
+        self.pending = None
+        self.model.set_size(mid, percent / 100)
+        return False
 
     def on_reset(self, *_):
-        from .app import DEFAULT_LAYOUT
-        self.lay = {k: [m for m in v if not (self.MODULES[m].get("pc") and self.app.standalone)]
-                    for k, v in DEFAULT_LAYOUT.items()}
-        placed = {m for v in self.lay.values() for m in v}
-        self.lay[HIDDEN] = [m for m, d in self.MODULES.items()
-                            if m not in placed and not (d.get("pc") and self.app.standalone)]
-        self.sizes = {m: 1.0 for m in self.MODULES}
-        self.statues.set_active(True)
-        self.fill()
-        self.apply()
-
-    def apply(self, delay=0):
-        """To the bar (debounced for the size spinners)."""
-        if self.pending:
-            GLib.source_remove(self.pending)
-            self.pending = None
-
-        def go():
-            self.pending = None
-            lay = {k: list(v) for k, v in self.lay.items() if k != HIDDEN}
-            self.app.set_bar_layout(lay, self.sizes, self.statues.get_active())
-            return False
-
-        if delay:
-            self.pending = GLib.timeout_add(delay, go)
-        else:
-            go()
+        self.model.reset()

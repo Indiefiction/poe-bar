@@ -238,6 +238,30 @@ window.settings, window.settings.background { background-color: #121317; }
 .settings .set-label { font-family: "Noto Serif Display", "Noto Serif", serif; font-variant-caps: small-caps;
                        letter-spacing: 1px; font-size: 16px; color: #c9ced5; }
 
+/* edit mode on the bar (editmode.py): not scaled with the bar's type, the toolbar stays small */
+.edit-toolbar { background-color: rgba(11,12,15,0.94); border-bottom: 1px solid rgba(179,219,245,0.55);
+    padding: 2px 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+.theme-poe1 .edit-toolbar { border-bottom-color: rgba(255,179,102,0.6); }
+.edit-toolbar label, .edit-toolbar button { font-family: "Noto Sans", "Segoe UI", sans-serif; font-size: 12px; }
+.edit-title { font-weight: 700; color: #e8ebef; margin: 0 6px 0 2px; }
+.edit-toolbar button { min-height: 0; padding: 1px 10px; border-radius: 4px; color: #c9ced5;
+    background: #1d1f24; border: 1px solid #383c44; box-shadow: none; transition: all 150ms ease-out; }
+.edit-toolbar button:hover { border-color: #7d838c; color: #ffffff; }
+.edit-tab { border-radius: 0; }
+.edit-tab:first-child { border-radius: 4px 0 0 4px; }
+.edit-tab:last-child { border-radius: 0 4px 4px 0; }
+.edit-toolbar .edit-tab:checked { color: #0b0c0e; background: #b3dbf5; border-color: #b3dbf5; }
+.theme-poe1 .edit-toolbar .edit-tab:checked { background: #ffb366; border-color: #ffb366; }
+.edit-toolbar .edit-done { color: #0b0c0e; background: #b3dbf5; border-color: #b3dbf5; font-weight: 700; }
+.theme-poe1 .edit-toolbar .edit-done { background: #ffb366; border-color: #ffb366; }
+.edit-tray { padding-left: 8px; border-left: 1px solid #2d3037; margin-left: 4px; }
+.edit-tray-label { color: #8a9098; font-style: italic; }
+.edit-chip { padding: 1px 9px; border-radius: 10px; background: #23262c; border: 1px dashed #5a606a;
+    color: #d7dbe0; transition: all 150ms ease-out; }
+.edit-chip:hover { border-style: solid; border-color: #b3dbf5; color: #ffffff; }
+.theme-poe1 .edit-chip:hover { border-color: #ffb366; }
+.edit-check label { color: #c9ced5; }
+
 /* tooltips (statue labels, links) */
 tooltip.background { background-color: rgba(13,14,17,0.97); border: 1px solid #8d939b; border-radius: 3px; }
 tooltip label { color: #e1e4e8; font-family: "Noto Serif", serif; font-size: 15px; }
