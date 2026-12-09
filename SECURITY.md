@@ -26,6 +26,7 @@ There are two editions (see the README): the source edition for KDE Plasma (KWin
 | `~/.cache/poe-bar/rates.json` | last fetched rates |
 | `~/.cache/poe-bar/icons/` | currency icons |
 | `~/.cache/poe-bar/favicons/` | site icons of the link buttons (PNG, at most 64 px); an empty `.none` file marks a site without an icon for a week |
+| `~/.cache/poe-bar/emotes/` | *Twitch chat, only if you use it:* emote images (PNG or GIF, at most 512 KB each) |
 | `~/.cache/poe-bar/textures/` | generated marble textures |
 | `~/.cache/poe-bar/kwin/poe-layout.js` | filled-in copy of the KWin script; only `OUTPUT` and `BAR_HEIGHT` are replaced |
 | `~/.cache/poe-bar/guide.json` | zone guide: current page (PoE 2 also the checklist position) and speedrun timer (times per act, best times) per game |
@@ -42,6 +43,18 @@ There are two editions (see the README): the source edition for KDE Plasma (KWin
 | `poe.ninja/<game>/api/economy/exchange/current/details` | history of one currency, only when you click it; cached for 1 hour |
 | `web.poecdn.com/gen/image/…` | currency icons, once |
 | the sites of the link buttons (built-in and your own `extra_links_*`, plus the run panel's wiki / poelab buttons) | site icons, once per site: the link's page and, if it names no icon, the site's start page (at most 256 KB each, only to find `<link rel="icon">`), then the icon itself (at most 1 MB) or `/favicon.ico`. Cached; switched off with *Site icons* in the settings (`"site_icons": false`). |
+
+### Twitch chat (only if you add it to the bar and set a channel)
+
+| Destination | When |
+|---|---|
+| `irc.chat.twitch.tv:6697` (TLS) | while the chat is part of the bar, a channel is set (`twitch_channel`) and the bar is shown. Anonymous and read only: the nick is `justinfan<random number>`, no password or token; PoE Bar sends only `CAP REQ` (tags, commands), `NICK`, `JOIN #<channel>` and `PONG`. Nothing is ever sent to the channel. |
+| `7tv.io/v3/emote-sets/global`, `7tv.io/v3/users/twitch/<room-id>` | 7TV emote names, when the chat starts and once per channel (off: `"twitch_7tv": false`) |
+| `api.betterttv.net/3/cached/emotes/global`, `…/3/cached/users/twitch/<room-id>` | BTTV emote names, the same (off: `"twitch_bttv": false`) |
+| `api.frankerfacez.com/v1/set/global`, `…/v1/room/id/<room-id>` | FFZ emote names, the same (off: `"twitch_ffz": false`) |
+| `cdn.7tv.app`, `cdn.betterttv.net`, `cdn.frankerfacez.com`, `static-cdn.jtvnw.net` | an emote's image, once, the first time it appears in the chat; cached |
+
+The room id comes from the chat itself (`ROOMSTATE`). Other config keys: `twitch_enabled`, `twitch_time`, `twitch_font`.
 
 No telemetry, no background updates, no update checks, no other destinations. Requests send only PoE Bar's User-Agent, no cookies. The overlay browser (source) or your default browser (AppImage) loads the pages you click.
 
@@ -88,7 +101,7 @@ Work in progress (branch `windows`, built by `.github/workflows/windows.yml`).
 
 - no access to game memory, no input to the game, no automation
 - no changes to game files or the game client
-- no accounts, no passwords, no data sent to third parties
+- no accounts, no passwords, no data sent to third parties (the Twitch chat only names the channel it reads)
 
 ## Reporting a vulnerability
 

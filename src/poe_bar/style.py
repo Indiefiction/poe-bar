@@ -262,6 +262,22 @@ window.settings, window.settings.background { background-color: #121317; }
 .theme-poe1 .edit-chip:hover { border-color: #ffb366; }
 .edit-check label { color: #c9ced5; }
 
+/* Twitch chat (chatview.py); its text size is its own setting, so it is not scaled with the bar */
+.twitch-card { border-radius: 3px; padding: 3px 6px 4px 6px; background-color: #15161a;
+    border: 1px solid #34373d; border-top-color: #5c6168; }
+.calm .twitch-card { background-color: #141518; border-color: #2a2d33; }
+.twitch-title { font-family: "Noto Serif Display", "Noto Serif", serif; font-variant-caps: small-caps;
+    letter-spacing: 0.6px; color: #b39ddb; font-size: 13px; }
+.twitch-state { font-size: 11px; font-style: italic; color: #6c7178; }
+textview.twitch-chat, textview.twitch-chat text { background-color: transparent; color: #d7dbe0; }
+.twitch-chat { font-family: "Noto Sans", "Segoe UI", sans-serif; }
+.twitch-small { font-size: 12px; }
+.twitch-medium { font-size: 14px; }
+.twitch-large { font-size: 16px; }
+.twitch-more { padding: 0 10px; min-height: 0; border-radius: 10px; font-size: 11px; color: #0b0c0e;
+    background: #b3dbf5; border: none; margin-bottom: 4px; }
+.theme-poe1 .twitch-more { background: #ffb366; }
+
 /* tooltips (statue labels, links) */
 tooltip.background { background-color: rgba(13,14,17,0.97); border: 1px solid #8d939b; border-radius: 3px; }
 tooltip label { color: #e1e4e8; font-family: "Noto Serif", serif; font-size: 15px; }

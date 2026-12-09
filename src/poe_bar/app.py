@@ -90,27 +90,27 @@ TIERS = (
     # links take what is left. Chart layer: "c_info" (the currency's card), "c_chart" and
     # "g_now" the least the flexible chart and guide column get. Every module is described
     # in MODULES; the user may move them to other layers, hide them and resize them.
-    (3200, "wide", {"toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 920, "rate_cols": 5,
+    (3200, "wide", {"twitch": 420, "toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 920, "rate_cols": 5,
                     "ctl": 96, "regex_on": True, "niches": True, "compact": False,
                     "g_zone": 300, "g_next": 560, "g_info": 480, "g_speed": 300,
                     "c_chart": 220, "g_now": 220,
                     "c_info": 320, "c_list": 380}),                                        # needs ~3050
-    (2480, "full", {"toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 740, "rate_cols": 4,
+    (2480, "full", {"twitch": 380, "toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 740, "rate_cols": 4,
                     "ctl": 90, "regex_on": True, "niches": True, "compact": False,
                     "g_zone": 250, "g_next": 400, "g_info": 370, "g_speed": 240,
                     "c_chart": 180, "g_now": 200,
                     "c_info": 260, "c_list": 300}),                                        # needs ~2480
-    (1880, "compact", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
+    (1880, "compact", {"twitch": 320, "toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
                        "ctl": 84, "regex_on": True, "niches": True, "compact": True,
                        "g_zone": 200, "g_next": 0, "g_info": 330, "g_speed": 210,
                        "c_chart": 140, "g_now": 160,
                     "c_info": 220, "c_list": 250}),                                     # needs ~1850
-    (1600, "mini", {"toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
+    (1600, "mini", {"twitch": 280, "toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
                     "ctl": 84, "regex_on": True, "niches": False, "compact": True,
                     "g_zone": 200, "g_next": 0, "g_info": 300, "g_speed": 200,
                     "c_chart": 140, "g_now": 150,
                     "c_info": 210, "c_list": 230}),                                        # needs ~1590
-    (0, "tiny", {"toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 340, "rate_cols": 2,
+    (0, "tiny", {"twitch": 240, "toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 340, "rate_cols": 2,
                  "ctl": 84, "regex_on": False, "niches": False, "compact": True,
                  "g_zone": 180, "g_next": 0, "g_info": 0, "g_speed": 180,
                  "c_chart": 120, "g_now": 130,
@@ -135,6 +135,7 @@ MODULES = {
     "gnext": {"name": "Guide: next zone", "width": "g_next"},
     "ginfo": {"name": "Guide: zone facts", "width": "g_info"},
     "gspeed": {"name": "Guide: speedrun", "width": "g_speed"},
+    "twitch": {"name": "Twitch chat", "width": "twitch"},  # not in DEFAULT_LAYOUT: hidden at first
 }
 LAYERS = (("market", "Main"), ("chart", "Chart"), ("guide", "Guide"))
 DEFAULT_LAYOUT = {"market": ["tools", "links", "run", "regex", "mnav"],
@@ -664,6 +665,16 @@ class PoeBar(Gtk.Application):
             info["undone"] = self.layout_model().undo()
         elif name == "edithide":
             info["ok"] = self.layout_model().hide(arg)
+        elif name == "twitchadd":
+            self.add_twitch_to_bar()
+        elif name == "twitchfake":  # messages into the chat, no network (Twitch emote 25 at 0-4)
+            for i in range(3):
+                self.chatview.on_event({"kind": "message", "id": f"t{i}", "user": f"Tester{i}", "login": f"tester{i}",
+                                        "user_id": str(i), "color": "#1e90ff", "roles": ["mod"] if i == 0 else [],
+                                        "text": f"Kappa message {i}", "emotes": [], "action": False,
+                                        "ts": time.time()})
+            self.chatview.on_event({"kind": "delete", "msg_id": "t1"})
+            info["chat_messages"] = len(self.chatview.messages)
         elif name == "editmove":  # mid:layer:index
             mid, layer, index = arg.split(":")
             info["ok"] = self.layout_model().move(mid, layer, int(index))
@@ -779,9 +790,13 @@ class PoeBar(Gtk.Application):
         for wd in self.animated:
             wd.queue_draw()
 
-    def open_settings(self, *_):
-        """The settings window (gear button in the bar, or `poe-bar --settings`)."""
+    def open_settings(self, *_, page=None):
+        """The settings window (gear button in the bar, or `poe-bar --settings`); page: one to show."""
+        if page:
+            self.config["settings_page"] = page
         if getattr(self, "settings_win", None) is not None:
+            if page:
+                self.settings_win.pages.set_visible_child_name(page)
             self.settings_win.present()
             return
         self.settings_win = SettingsWindow(self)
@@ -1151,6 +1166,7 @@ class PoeBar(Gtk.Application):
                 first = False
         self.frieze.pilasters = self.pilaster_pool[:used]
         self.frieze.queue_draw()
+        self.chatview.update()  # the chat connects only while it is part of the bar
 
     def calm(self):
         """Theme "calm": less visual clutter (no statues, frieze, pilasters, marble or glow)."""
@@ -1721,8 +1737,26 @@ class PoeBar(Gtk.Application):
         ]
 
     def tray_extra_items(self):
-        """Entries for optional parts (the Twitch chat adds its switch here)."""
-        return []
+        """Entries for optional parts: the Twitch chat's switch, once a channel is set."""
+        if not self.config.get("twitch_channel"):
+            return []
+        return [{"label": T("Twitch chat"), "check": True, "state": bool(self.config.get("twitch_enabled", True)),
+                 "on": lambda e: self.set_twitch("twitch_enabled", not self.config.get("twitch_enabled", True))}]
+
+    def set_twitch(self, key, value):
+        """Settings → Twitch and the tray: save, then the chat follows."""
+        self.config[key] = value
+        self.save_config()
+        self.chatview.configure()
+        self.chatview.update()
+        self.update_tray()
+
+    def add_twitch_to_bar(self):
+        """Settings → Twitch: "Add to the bar" (at the end of the main layer, if it is hidden)."""
+        model = self.layout_model()
+        if model.key_of("twitch") == "hidden":
+            model.move("twitch", "market", None)
+        self.release_layout_model()
 
     def toggle_show(self):
         self.force_show = not self.force_show
@@ -1957,11 +1991,13 @@ class PoeBar(Gtk.Application):
         brow.append(self.small_button("⏻", T(QUIT_TIP), lambda *_: self.quit()))
         ctl.append(brow)
         market.append(ctl)
+        from .chatview import ChatView
+        self.chatview = ChatView(self)
         # every module by name; apply_layout() puts them into their layers
         self.modules = {"tools": tcol, "links": self.links, "run": rb, "regex": rbox, "mnav": ctl,
                         "cinfo": self.cinfo, "rates": sc, "chart": self.chartbox,
                         "gzone": self.gzone, "gnow": self.g_now, "gnext": self.g_next,
-                        "ginfo": self.g_info, "gspeed": self.gspeed}
+                        "ginfo": self.g_info, "gspeed": self.gspeed, "twitch": self.chatview}
         self.structure = None
         self.animated = [self.statue_l, self.statue_r, self.frieze]
         for n in (self.statue_l, self.statue_r):
@@ -2401,6 +2437,7 @@ class PoeBar(Gtk.Application):
             self.update_tray()
         if visible != self.win.get_visible():
             self.win.set_visible(visible)
+            self.chatview.update()
             if visible:
                 self.kick_anim()
                 self.refresh_rates()  # only fetches if the cached rates are older than 10 min

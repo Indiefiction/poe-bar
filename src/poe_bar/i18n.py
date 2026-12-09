@@ -444,4 +444,30 @@ DE = {
     "Delete this link": "Diesen Link löschen",
     "A link starts with https:// (or http://)": "Ein Link beginnt mit https:// (oder http://)",
     "Hide “{part}”": "„{part}“ ausblenden",
+    # --- Twitch chat (chatview.py, settings → Twitch)
+    "No Twitch channel set.": "Kein Twitch-Kanal eingestellt.",
+    "Set a channel…": "Kanal einstellen…",
+    "▼ new messages": "▼ neue Nachrichten",
+    "connecting…": "verbinde…",
+    "live": "live",
+    "off": "aus",
+    "offline, trying again": "offline, neuer Versuch",
+    "Channel": "Kanal",
+    "channel name or twitch.tv/… link": "Kanalname oder twitch.tv/…-Link",
+    "Read only and anonymous: no login, no token, nothing is ever sent to the chat.":
+        "Nur lesend und anonym: kein Login, kein Token, es wird nie etwas in den Chat geschickt.",
+    "Show the chat": "Chat zeigen",
+    "Connects only while the chat is part of the bar and the bar is shown.":
+        "Verbindet sich nur, solange der Chat Teil der Bar ist und die Bar angezeigt wird.",
+    "Emotes": "Emotes",
+    "Besides Twitch's own: channel emotes before global ones, 7TV before BTTV before FFZ. Images are loaded once and kept in the cache folder.":
+        "Neben Twitchs eigenen: Kanal-Emotes vor globalen, 7TV vor BTTV vor FFZ. Bilder werden einmal geladen "
+        "und im Cache-Ordner gespeichert.",
+    "Time stamps": "Uhrzeit",
+    "Chat text size": "Schriftgröße des Chats",
+    "Add to the bar": "Zur Bar hinzufügen",
+    "On the bar": "Auf der Bar",
+    "in the {layer} layer": "in der Ebene {layer}",
+    "hidden: add it, or drag it in while editing the bar": "ausgeblendet: hinzufügen oder beim Bearbeiten der Bar hineinziehen",
+    "large": "groß",
 }

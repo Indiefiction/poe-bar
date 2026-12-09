@@ -19,6 +19,7 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 - **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; *Chart ▸* or a click on a price card opens the chart layer: price history over 7 / 14 / 30 days or the league, low and high, all currencies to switch between
 - **Two themes:** *Salon* (dark marble, statues, mouldings) or *Calm* (flat, plain type, less visual clutter)
 - **Language:** English or German
+- **Twitch chat (optional):** read only and anonymous, with Twitch, 7TV, BTTV and FFZ emotes (animated); add it in settings → Twitch or drag it in while editing the bar
 - **Customizable, right on the bar:** *Edit the bar…* (tray) dims the bar and frames its parts: drag a part to another place, onto a layer tab (Main / Chart / Guide) or onto the *Hidden* tray; drag a part's right edge for its width; × hides it, right-click for more; Undo (Ctrl+Z), Default, statues, Done (Esc). *Customize the bar (list)…* shows the same as lists in a window
 - **Window layout:** game on top, bar below, browser over the game, always on the main display
 - **Settings (gear button, tray or `--settings`):** in pages: General, Bar, Zone guide, Links (with an editor for your own links), Twitch, Advanced (path to Client.txt, config folder, reset all); right-click on the bar for the quick menu

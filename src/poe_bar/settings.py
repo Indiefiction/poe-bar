@@ -361,7 +361,73 @@ class SettingsWindow(Gtk.Window):
         self.row += 1
 
     def build_twitch_page(self):
-        self.add_row(T("Twitch chat"), self.hint(T("Coming with the Twitch chat module.")))
+        """The read-only Twitch chat: channel, on/off, emote services, time, size, add to the bar."""
+        from .twitch import clean_channel
+        app = self.app
+        self.tw_channel = Gtk.Entry(text=app.config.get("twitch_channel", ""),
+                                    placeholder_text=T("channel name or twitch.tv/… link"))
+        self.tw_channel.set_hexpand(True)
+        self.tw_src = None
+
+        def on_channel(e):
+            raw = e.get_text().strip()
+            ok = not raw or bool(clean_channel(raw))
+            if ok:
+                e.remove_css_class("error")
+            else:
+                e.add_css_class("error")
+            if self.tw_src:
+                GLib.source_remove(self.tw_src)
+            self.tw_src = GLib.timeout_add(700, lambda: (setattr(self, "tw_src", None),
+                                                         ok and app.set_twitch("twitch_channel", clean_channel(raw)),
+                                                         self.sync_twitch(), False)[-1])
+
+        self.tw_channel.connect("changed", on_channel)
+        self.add_row(T("Channel"), self.tw_channel,
+                     self.hint(T("Read only and anonymous: no login, no token, nothing is ever sent to the chat.")))
+        self.tw_on = Gtk.Switch(active=bool(app.config.get("twitch_enabled", True)))
+        self.tw_on.set_halign(Gtk.Align.START)
+        self.tw_on.connect("notify::active", lambda sw, _p: app.set_twitch("twitch_enabled", sw.get_active()))
+        self.add_row(T("Show the chat"), self.tw_on,
+                     self.hint(T("Connects only while the chat is part of the bar and the bar is shown.")))
+        erow = Gtk.Box(spacing=12)
+        for key, label in (("7tv", "7TV"), ("bttv", "BTTV"), ("ffz", "FFZ")):
+            c = Gtk.CheckButton(label=label, active=bool(app.config.get(f"twitch_{key}", True)))
+            c.connect("toggled", lambda b, k=key: app.set_twitch(f"twitch_{k}", b.get_active()))
+            erow.append(c)
+        self.add_row(T("Emotes"), erow,
+                     self.hint(T("Besides Twitch's own: channel emotes before global ones, 7TV before BTTV before "
+                                 "FFZ. Images are loaded once and kept in the cache folder.")))
+        self.tw_time = Gtk.Switch(active=bool(app.config.get("twitch_time", False)))
+        self.tw_time.set_halign(Gtk.Align.START)
+        self.tw_time.connect("notify::active", lambda sw, _p: app.set_twitch("twitch_time", sw.get_active()))
+        self.add_row(T("Time stamps"), self.tw_time)
+        self.tw_sizes = ["small", "medium", "large"]
+        self.tw_size = Gtk.DropDown.new_from_strings([T("small"), T("medium"), T("large")])
+        want = app.config.get("twitch_font", "medium")
+        self.tw_size.set_selected(self.tw_sizes.index(want) if want in self.tw_sizes else 1)
+        self.tw_size.set_halign(Gtk.Align.START)
+        self.tw_size.connect("notify::selected",
+                             lambda dd, _p: app.set_twitch("twitch_font", self.tw_sizes[dd.get_selected()]))
+        self.add_row(T("Chat text size"), self.tw_size)
+        brow = Gtk.Box(spacing=10)
+        self.tw_add = Gtk.Button(label=T("Add to the bar"))
+        self.tw_add.add_css_class("suggested-action")
+        self.tw_add.connect("clicked", lambda *_: (app.add_twitch_to_bar(), self.sync_twitch()))
+        self.tw_where = Gtk.Label(xalign=0)
+        self.tw_where.add_css_class("status")
+        brow.append(self.tw_add)
+        brow.append(self.tw_where)
+        self.add_row(T("On the bar"), brow)
+        self.sync_twitch()
+
+    def sync_twitch(self):
+        from .app import LAYERS
+        layer = self.app.layer_of("twitch")
+        self.tw_add.set_sensitive(layer is None)
+        names = dict(LAYERS)
+        self.tw_where.set_label(T("in the {layer} layer", layer=T(names[layer])) if layer
+                                else T("hidden: add it, or drag it in while editing the bar"))
 
     def build_advanced_page(self):
         """Path to Client.txt, the config folder, reset everything, version."""

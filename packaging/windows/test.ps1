@@ -115,4 +115,12 @@ Check ($r.steps[2].undone -and ($r.steps[2].layers.market -contains "run")) "und
 Check ($r.steps[3].ok -and -not ($r.steps[3].layers.market -contains "links")) "part hidden ($($r.steps[3].layers.market -join ','))"
 Check (-not $r.steps[4].editing) "edit mode finished"
 
+# 6. Twitch chat without network: add the part to the bar, three messages into it, one deleted
+$env:POEBAR_SELFTEST_STEPS = "twitchadd,twitchfake"
+$r = RunBar "6-twitch" 14 @("--demo", "poe2") 0
+Remove-Item Env:POEBAR_SELFTEST_STEPS
+Check ($r.steps.Count -eq 2) "twitch steps ran ($($r.steps.Count) of 2)"
+Check ($r.steps[0].layers.market -contains "twitch") "chat added to the main layer ($($r.steps[0].layers.market -join ','))"
+Check ($r.steps[1].chat_messages -eq 2) "chat shows 2 messages after one was deleted ($($r.steps[1].chat_messages))"
+
 if ($fail.Count) { throw "failed: $($fail -join '; ')" }

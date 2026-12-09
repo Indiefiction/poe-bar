@@ -129,5 +129,81 @@ class LayoutModelTest(unittest.TestCase):
         self.assertEqual(len(applied), 1)
 
 
+from poe_bar import twitch  # noqa: E402
+
+
+class TwitchParserTest(unittest.TestCase):
+    LINE = ("@badge-info=subscriber/12;badges=moderator/1,subscriber/12;color=#0000FF;display-name=Some\\sOne;"
+            "emotes=25:0-4,12-16/1902:6-10;id=abc-1;room-id=123;tmi-sent-ts=1700000000000;user-id=42 "
+            ":someone!someone@someone.tmi.twitch.tv PRIVMSG #chan :Kappa Keepo Kappa")
+
+    def test_privmsg(self):
+        m = twitch.parse(self.LINE)
+        self.assertEqual(m["command"], "PRIVMSG")
+        self.assertEqual(m["params"], ["#chan"])
+        self.assertEqual(m["nick"], "someone")
+        self.assertEqual(m["tags"]["display-name"], "Some One")  # \s is an escaped space
+        ev = twitch.event_of(m)
+        self.assertEqual(ev["kind"], "message")
+        self.assertEqual(ev["text"], "Kappa Keepo Kappa")
+        self.assertEqual(ev["roles"], ["mod", "sub"])
+        self.assertEqual(ev["emotes"], [(0, 4, "25"), (6, 10, "1902"), (12, 16, "25")])
+        self.assertEqual(ev["id"], "abc-1")
+        self.assertAlmostEqual(ev["ts"], 1700000000.0)
+
+    def test_tag_escapes(self):
+        m = twitch.parse("@display-name=a\\sb\\:c;x=\\\\ :n!n@n PRIVMSG #c :hi")
+        self.assertEqual(m["tags"]["display-name"], "a b;c")
+        self.assertEqual(m["tags"]["x"], "\\")
+
+    def test_action(self):
+        ev = twitch.event_of(twitch.parse(":n!n@n PRIVMSG #c :\x01ACTION waves\x01"))
+        self.assertTrue(ev["action"])
+        self.assertEqual(ev["text"], "waves")
+
+    def test_clear_and_room(self):
+        ev = twitch.event_of(twitch.parse("@target-msg-id=abc-1 :tmi.twitch.tv CLEARMSG #chan :Kappa"))
+        self.assertEqual(ev, {"kind": "delete", "msg_id": "abc-1"})
+        ev = twitch.event_of(twitch.parse("@target-user-id=42 :tmi.twitch.tv CLEARCHAT #chan :someone"))
+        self.assertEqual(ev, {"kind": "clear_user", "user_id": "42", "login": "someone"})
+        self.assertEqual(twitch.event_of(twitch.parse(":tmi.twitch.tv CLEARCHAT #chan")), {"kind": "clear"})
+        ev = twitch.event_of(twitch.parse("@emote-only=0;room-id=123;slow=0 :tmi.twitch.tv ROOMSTATE #chan"))
+        self.assertEqual(ev, {"kind": "room", "room_id": "123"})
+        self.assertIsNone(twitch.event_of(twitch.parse(":tmi.twitch.tv 001 justinfan1 :Welcome")))
+
+    def test_channel_names(self):
+        self.assertEqual(twitch.clean_channel("#SomeOne "), "someone")
+        self.assertEqual(twitch.clean_channel("https://www.twitch.tv/zizaran/"), "zizaran")
+        self.assertEqual(twitch.clean_channel("no spaces please"), "")
+        self.assertEqual(twitch.clean_channel("ab"), "")
+
+    def test_message_parts(self):
+        text = "Kappa hi OMEGALUL there Kappa!"
+        parts = twitch.message_parts(text, [(0, 4, "25")], {"OMEGALUL": "7tv:1"})
+        self.assertEqual(parts, [("emote", "twitch:25", "Kappa"), ("text", " hi "), ("emote", "7tv:1", "OMEGALUL"),
+                                 ("text", " there Kappa!")])
+        # an emote range past the end of the text is ignored
+        self.assertEqual(twitch.message_parts("hi", [(0, 9, "1")], {}), [("text", "hi")])
+        # code points, not bytes: an emote after an emoji
+        parts = twitch.message_parts("😀 Kappa", [(2, 6, "25")], {})
+        self.assertEqual(parts, [("text", "😀 "), ("emote", "twitch:25", "Kappa")])
+
+
+class EmotePrecedenceTest(unittest.TestCase):
+    def test_merge(self):
+        from poe_bar import emotes
+        sets = {("ffz", "global"): {"LUL": ("ffz:1", "u1"), "FFZonly": ("ffz:2", "u2")},
+                ("bttv", "global"): {"LUL": ("bttv:1", "u3")},
+                ("7tv", "global"): {"LUL": ("7tv:1", "u4"), "Clap": ("7tv:2", "u5")},
+                ("ffz", "channel"): {"Clap": ("ffz:9", "u6")}}
+        names, urls = emotes.merge(sets, ["7tv", "bttv", "ffz"])
+        self.assertEqual(names["LUL"], "7tv:1")      # 7TV before BTTV before FFZ
+        self.assertEqual(names["Clap"], "ffz:9")     # a channel emote before any global one
+        self.assertEqual(names["FFZonly"], "ffz:2")
+        self.assertEqual(urls["7tv:1"], "u4")
+        names, _ = emotes.merge(sets, ["bttv", "ffz"])  # 7TV switched off
+        self.assertEqual(names["LUL"], "bttv:1")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
