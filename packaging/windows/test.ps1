@@ -74,7 +74,7 @@ Check ($r.game_output) "game screen found ($($r.game_output))"
 $r = RunBar "3-demo" 14 @("--demo", "poe1") 10
 Check ($r.bar_visible -and $r.detected -eq "poe1") "demo bar shown"
 Check (($r.layers.chart -contains "rates") -and -not ($r.layers.market -contains "rates")) "price cards only in the chart layer ($($r.layers.chart -join ','))"
-Check (($r.layers.market -contains "mnav") -and ($r.layers.market -contains "links")) "main layer: links and buttons ($($r.layers.market -join ','))"
+Check (($r.layers.market -contains "go_chart") -and ($r.layers.market -contains "link:trade")) "main layer: links and buttons ($($r.layers.market -join ','))"
 
 # 4. height changes and drags
 $env:POEBAR_SELFTEST_STEPS = "height=220,height=136,height=200,height=136,free,drag=WEST:100:0,drag=EAST:-120:0,drag=NORTH:0:-40,drag=MOVE:-50:-100,bottom"
@@ -105,15 +105,16 @@ foreach ($s in $r.steps) {
 }
 
 # 5. edit mode on the bar: start it, move a part into the chart layer, undo, hide a part, finish
-$env:POEBAR_SELFTEST_STEPS = "edit,editmove=run:chart:1,editundo,edithide=links,editdone"
+$env:POEBAR_SELFTEST_STEPS = "edit,editmove=run:chart:1,editundo,edithide=link:trade,editmove=settings:guide:0,editdone"
 $r = RunBar "5-edit" 20 @("--demo", "poe2") 10
 Remove-Item Env:POEBAR_SELFTEST_STEPS
-Check ($r.steps.Count -eq 5) "edit steps ran ($($r.steps.Count) of 5)"
+Check ($r.steps.Count -eq 6) "edit steps ran ($($r.steps.Count) of 6)"
 Check ($r.steps[0].editing) "edit mode started"
 Check ($r.steps[1].ok -and ($r.steps[1].layers.chart -contains "run") -and -not ($r.steps[1].layers.market -contains "run")) "part moved into the chart layer ($($r.steps[1].layers.chart -join ','))"
 Check ($r.steps[2].undone -and ($r.steps[2].layers.market -contains "run")) "undo brought it back ($($r.steps[2].layers.market -join ','))"
-Check ($r.steps[3].ok -and -not ($r.steps[3].layers.market -contains "links")) "part hidden ($($r.steps[3].layers.market -join ','))"
-Check (-not $r.steps[4].editing) "edit mode finished"
+Check ($r.steps[3].ok -and -not ($r.steps[3].layers.market -contains "link:trade")) "one link hidden ($($r.steps[3].layers.market -join ','))"
+Check ($r.steps[4].ok -and ($r.steps[4].layers.guide[0] -eq "settings") -and -not ($r.steps[4].layers.market -contains "settings")) "one button moved into the guide layer ($($r.steps[4].layers.guide -join ','))"
+Check (-not $r.steps[5].editing) "edit mode finished"
 
 # 6. Twitch chat without network: add the part to the bar, three messages into it, one deleted
 $env:POEBAR_SELFTEST_STEPS = "twitchadd,twitchfake"

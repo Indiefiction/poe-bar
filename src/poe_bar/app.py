@@ -26,6 +26,7 @@ from .economy import Economy, fmt, wiki_url
 from .gallery import Frieze, Niche, Pilaster
 from .gfx import ANIM, DECO, anim_time, grey_icon, marble_texture
 from .i18n import T
+from . import elements
 from .layout import make_layout
 from .layoutmodel import LayoutModel
 from .layout.dock import named_monitors
@@ -90,27 +91,27 @@ TIERS = (
     # links take what is left. Chart layer: "c_info" (the currency's card), "c_chart" and
     # "g_now" the least the flexible chart and guide column get. Every module is described
     # in MODULES; the user may move them to other layers, hide them and resize them.
-    (3200, "wide", {"twitch": 420, "toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 920, "rate_cols": 5,
+    (3200, "wide", {"btn_unit": 225, "small_unit": 38, "twitch": 420, "toggle": 90, "links": 900, "run": 320, "regex": 280, "rates": 920, "rate_cols": 5,
                     "ctl": 96, "regex_on": True, "niches": True, "compact": False,
                     "g_zone": 300, "g_next": 560, "g_info": 480, "g_speed": 300,
                     "c_chart": 220, "g_now": 220,
                     "c_info": 320, "c_list": 380}),                                        # needs ~3050
-    (2480, "full", {"twitch": 380, "toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 740, "rate_cols": 4,
+    (2480, "full", {"btn_unit": 172, "small_unit": 34, "twitch": 380, "toggle": 90, "links": 690, "run": 250, "regex": 190, "rates": 740, "rate_cols": 4,
                     "ctl": 90, "regex_on": True, "niches": True, "compact": False,
                     "g_zone": 250, "g_next": 400, "g_info": 370, "g_speed": 240,
                     "c_chart": 180, "g_now": 200,
                     "c_info": 260, "c_list": 300}),                                        # needs ~2480
-    (1880, "compact", {"twitch": 320, "toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
+    (1880, "compact", {"btn_unit": 146, "small_unit": 32, "twitch": 320, "toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
                        "ctl": 84, "regex_on": True, "niches": True, "compact": True,
                        "g_zone": 200, "g_next": 0, "g_info": 330, "g_speed": 210,
                        "c_chart": 140, "g_now": 160,
                     "c_info": 220, "c_list": 250}),                                     # needs ~1850
-    (1600, "mini", {"twitch": 280, "toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
+    (1600, "mini", {"btn_unit": 146, "small_unit": 32, "twitch": 280, "toggle": 70, "links": 440, "run": 190, "regex": 120, "rates": 530, "rate_cols": 3,
                     "ctl": 84, "regex_on": True, "niches": False, "compact": True,
                     "g_zone": 200, "g_next": 0, "g_info": 300, "g_speed": 200,
                     "c_chart": 140, "g_now": 150,
                     "c_info": 210, "c_list": 230}),                                        # needs ~1590
-    (0, "tiny", {"twitch": 240, "toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 340, "rate_cols": 2,
+    (0, "tiny", {"btn_unit": 127, "small_unit": 30, "twitch": 240, "toggle": 70, "links": 380, "run": 170, "regex": 0, "rates": 340, "rate_cols": 2,
                  "ctl": 84, "regex_on": False, "niches": False, "compact": True,
                  "g_zone": 180, "g_next": 0, "g_info": 0, "g_speed": 180,
                  "c_chart": 120, "g_now": 130,
@@ -121,28 +122,11 @@ TIERS = (
 # modules also take the room left over; a "locked" module stays in its layer and cannot be
 # hidden, so every layer keeps a way to the others and to the settings; "pc" ones only exist
 # in the PC edition.
-MODULES = {
-    "tools": {"name": "Browser / Trade tool", "width": "toggle", "pc": True},
-    "links": {"name": "Links", "width": "links", "flex": True},
-    "run": {"name": "Game log: area, run timer, deaths", "width": "run"},
-    "regex": {"name": "Regex clipboard", "width": "regex"},
-    "mnav": {"name": "Buttons: chart, refresh, settings", "width": "ctl", "locked": "market"},
-    "cinfo": {"name": "Currency card", "width": "c_info", "locked": "chart"},
-    "rates": {"name": "Price cards", "width": "rates"},
-    "chart": {"name": "Price chart", "width": "c_chart", "flex": True},
-    "gzone": {"name": "Guide: zone card", "width": "g_zone", "locked": "guide"},
-    "gnow": {"name": "Guide: now", "width": "g_now", "flex": True},
-    "gnext": {"name": "Guide: next zone", "width": "g_next"},
-    "ginfo": {"name": "Guide: zone facts", "width": "g_info"},
-    "gspeed": {"name": "Guide: speedrun", "width": "g_speed"},
-    "twitch": {"name": "Twitch chat", "width": "twitch"},  # not in DEFAULT_LAYOUT: hidden at first
-}
+# The bar's elements (cards, links, buttons) and their default arrangement: see elements.py.
+# app.MODULES is the catalog for this edition and your own links (refresh_elements).
+NO_STRETCH = ("rates",)  # a card that never takes a layer's spare room (see apply_layout)
+SIZE_MIN, SIZE_MAX = 0.5, 2.0  # the user's size factor per element
 LAYERS = (("market", "Main"), ("chart", "Chart"), ("guide", "Guide"))
-DEFAULT_LAYOUT = {"market": ["tools", "links", "run", "regex", "mnav"],
-                  "chart": ["cinfo", "rates", "chart"],
-                  "guide": ["gzone", "gnow", "gnext", "ginfo", "gspeed"]}
-SIZE_MIN, SIZE_MAX = 0.5, 2.0  # the user's size factor per module
-NO_STRETCH = ("mnav", "rates")  # never take a layer's spare room (see apply_layout)
 LAB_LAYOUT = "https://www.poelab.com/"                            # PoE 1 daily Labyrinth layouts
 RATE_ROWS = 3
 FULL_TYPE_HEIGHT = 160  # lower bars use the smaller type (class "short"), so three rate rows still fit
@@ -490,6 +474,9 @@ class PoeBar(Gtk.Application):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", fn)
             self.add_action(act)
+        act = Gio.SimpleAction.new("show-layer", GLib.VariantType.new("s"))
+        act.connect("activate", lambda _a, v: self.show_layer(v.get_string()))
+        self.add_action(act)
         act = Gio.SimpleAction.new("hide-part", GLib.VariantType.new("s"))
         act.connect("activate", lambda _a, v: self.hide_part(v.get_string()))
         self.add_action(act)
@@ -524,7 +511,9 @@ class PoeBar(Gtk.Application):
         self.resize_src = None
         self.rect_src = None     # Windows, free placement: remembers where the user put the bar
         self.cursor_name = None
-        self.MODULES, self.LAYERS = MODULES, LAYERS  # for the editors
+        self.LAYERS = LAYERS
+        self.refresh_elements()  # self.MODULES: the elements of this edition (elements.py)
+        self.blocks = []         # [(layer, kind, widget, members)] as apply_layout built them
         self._layout_model = None  # the arrangement while an editor is open (layoutmodel.py)
         self.editing = False       # edit mode on the bar (editmode.py)
         self.edit_forced = False   # the bar was shown only for editing
@@ -622,7 +611,7 @@ class PoeBar(Gtk.Application):
                "bar_size": (self.win.get_width(), self.win.get_height()),
                "bar_height": self.layout.settings.get("bar_height"), "tier": self.tier,
                "type": [c for c in ("short", "large", "compact") if self.win.has_css_class(c)],
-               "trade_column": self.tcol.get_parent() is not None,
+               "trade_column": self.tog.get_parent() is not None,
                "layers": {k: [m for m in v if self.modules[m].get_parent() is not None]
                           for k, v in self.bar_layout().items()},
                "tray": bool(self.tray and self.tray.registered),
@@ -840,8 +829,8 @@ class PoeBar(Gtk.Application):
     def layout_model(self):
         if self._layout_model is None:
             self._layout_model = LayoutModel(
-                MODULES, LAYERS, DEFAULT_LAYOUT, self.bar_layout(), self.hidden_modules(),
-                {m: self.module_size(m) for m in MODULES}, self.config.get("statues", True),
+                self.MODULES, LAYERS, elements.DEFAULT, *self.arrangement(),
+                {m: self.module_size(m) for m in self.MODULES}, self.config.get("statues", True),
                 standalone=self.standalone, size_min=SIZE_MIN, size_max=SIZE_MAX,
                 on_apply=self.apply_layout_model)
         return self._layout_model
@@ -904,8 +893,12 @@ class PoeBar(Gtk.Application):
         top = Gio.Menu()
         top.append(T("Edit the bar…"), "app.edit")
         if mid and self.layout_model().can_move(mid, "hidden"):
-            top.append(T("Hide “{part}”", part=T(MODULES[mid]["name"])), f"app.hide-part::{mid}")
+            top.append(T("Hide “{part}”", part=T(self.MODULES[mid]["name"])), f"app.hide-part::{mid}")
         menu.append_section(None, top)
+        layers = Gio.Menu()  # every layer, also when no button leads to it any more
+        for key, label in LAYERS:
+            layers.append(T(label), f"app.show-layer::{key}")
+        menu.append_submenu(T("Show layer"), layers)
         look = Gio.Menu()
         for key, label in THEMES:
             look.append(T(label), f"app.theme::{key}")
@@ -930,7 +923,7 @@ class PoeBar(Gtk.Application):
         pop.popup()
 
     def apply_layout_model(self, model):
-        self.set_bar_layout(model.layers_only(), model.sizes, model.statues)
+        self.set_bar_layout(model.layers_only(), model.sizes, model.statues, hidden=model.lay.get("hidden", []))
         if self.editing:
             self.edit_toolbar.sync()
             self.edit_overlay.queue_draw()
@@ -942,10 +935,10 @@ class PoeBar(Gtk.Application):
         t, f = getattr(self, "tier_t", None), getattr(self, "tier_f", 1.0)
         if t is None:
             return self.modules[mid].get_width() or 100
-        base = t.get(MODULES[mid]["width"], 0)
-        if mid == "links" and "tools" not in self.bar_layout().get("market", []):
-            base += t["toggle"] + 26
-        return max(1, round(base * f))
+        m = self.MODULES.get(mid, {})
+        if m.get("kind") != "card":
+            return self.modules[mid].get_width() or 100
+        return max(1, round(t.get(m["width"], 0) * f))
 
     def start_edit(self, *_):
         """Edit mode on the bar. Without a game the bar is shown for it, and hidden again after."""
@@ -1049,26 +1042,22 @@ class PoeBar(Gtk.Application):
 
         lay = self.bar_layout()
         shown = {mid for ids in lay.values() for mid in ids if self.available(mid, t)}
+        structure = (repr(lay), tuple(sorted(shown)), name in ("compact", "mini", "tiny"))
+        if structure != self.structure:  # build the layers first: the blocks get sized below
+            self.structure = structure
+            self.apply_layout(lay, shown)
         sums = {}
-        for layer, ids in lay.items():
-            sums[layer] = 0
-            for mid in ids:
-                if mid not in shown:
-                    continue
-                wkey = MODULES[mid]["width"]
-                base = t.get(wkey, 0)
-                if mid == "links" and "tools" not in shown:
-                    base += t["toggle"] + 26  # the browser/trade-tool column's room goes to the links
-                v = max(0, round(base * f * self.module_size(mid)))
-                self.modules[mid].set_size_request(v, -1)
-                sums[layer] += v
+        for layer, kind, w, members in self.blocks:
+            if kind == "card":
+                mid = members[0]
+                v = max(0, round(t.get(self.MODULES[mid]["width"], 0) * f * self.module_size(mid)))
+            else:
+                v = self.block_width(members, t, f)
+            w.set_size_request(v, -1)
+            sums[layer] = sums.get(layer, 0) + v
         total = max(sums.values(), default=0)
         rates = self.rates_scroll.get_size_request()[0]
         self.rate_card_w = max(60, (rates - 4 * (t["rate_cols"] - 1)) // t["rate_cols"])
-        structure = (repr(lay), tuple(sorted(shown)))
-        if structure != self.structure:
-            self.structure = structure
-            self.apply_layout(lay, shown)
         for n in (self.statue_l, self.statue_r):
             n.set_visible(t["niches"] and bool(self.config.get("statues", True)) and not self.calm())
             n.set_size_request(round(n.WIDTH * min(f, fh)) if free else n.WIDTH, -1)
@@ -1082,34 +1071,21 @@ class PoeBar(Gtk.Application):
             self.fit_cards()
         return total
 
-    # --- the bar's modules (MODULES): arranged by the user, see customize.py
+    # --- the bar's elements (elements.py): arranged by the user, see editmode.py / customize.py
+    def refresh_elements(self):
+        """The catalog: cards, the links of both games, your own links, the buttons."""
+        own = {g: self.config.get(f"extra_links_{g}", []) for g in GAMES}
+        self.MODULES = elements.catalog(LINKS, own, self.standalone)
+
+    def arrangement(self):
+        return elements.repair(self.config.get("bar_parts"), self.MODULES)
+
     def bar_layout(self):
-        """{layer: [module ids, left to right]} from config "layout", repaired: every module at
-        most once, locked ones in their layer (added if missing), PC-only ones only there."""
-        raw = self.config.get("bar_parts")
-        raw = raw if isinstance(raw, dict) else {}
-        out, seen = {}, set()
-        for layer, _label in LAYERS:
-            ids = raw.get(layer, DEFAULT_LAYOUT[layer]) if raw else DEFAULT_LAYOUT[layer]
-            out[layer] = []
-            for mid in ids if isinstance(ids, list) else []:
-                m = MODULES.get(mid)
-                if m is None or mid in seen or (m.get("locked") and m["locked"] != layer):
-                    continue
-                if m.get("pc") and self.standalone:
-                    continue
-                seen.add(mid)
-                out[layer].append(mid)
-        for mid, m in MODULES.items():
-            if m.get("locked") and mid not in seen:
-                out[m["locked"]].append(mid)
-        return out
+        """{layer: [element ids, left to right]}: the saved arrangement, every element once."""
+        return self.arrangement()[0]
 
     def hidden_modules(self):
-        lay = self.bar_layout()
-        placed = {mid for ids in lay.values() for mid in ids}
-        return [mid for mid, m in MODULES.items()
-                if mid not in placed and not (m.get("pc") and self.standalone)]
+        return self.arrangement()[1]
 
     def module_size(self, mid):
         try:
@@ -1118,9 +1094,26 @@ class PoeBar(Gtk.Application):
             v = 1.0
         return max(SIZE_MIN, min(SIZE_MAX, v))
 
+    def game_links(self, game=None):
+        """{element id: (label, url, tip)} of the bar's links and your own for this game."""
+        g = game or self.game
+        out = {}
+        for item in LINKS[g]:
+            lid = elements.LINK_IDS.get(item[0])
+            if lid:
+                out["link:" + lid] = (item[0], item[1], item[2] if len(item) > 2 else "")
+        for item in self.config.get(f"extra_links_{g}", []):
+            if len(item) >= 2 and item[1]:
+                out[elements.own_id(item[1])] = (item[0], item[1], item[2] if len(item) > 2 else "")
+        return out
+
     def available(self, mid, t):
-        """Shown at this size and with these settings (the user's layout decides the rest)."""
-        if mid == "tools":
+        """Shown at this size, in this game and with these settings (the arrangement decides the rest)."""
+        if mid not in self.MODULES:
+            return False
+        if mid.startswith(("link:", "own:")):
+            return mid in self.game_links()
+        if mid in ("browser", "tradetool"):
             return not self.standalone
         if mid == "run":
             return bool(self.config.get("game_log", True))
@@ -1131,7 +1124,7 @@ class PoeBar(Gtk.Application):
         return True
 
     def layer_of(self, *mids):
-        """The layer the first of these modules is in (None: all hidden)."""
+        """The layer the first of these elements is in (None: all hidden)."""
         lay = self.bar_layout()
         for mid in mids:
             for layer, ids in lay.items():
@@ -1140,43 +1133,117 @@ class PoeBar(Gtk.Application):
         return None
 
     def apply_layout(self, lay, shown):
-        """Put the modules into their layers, a pilaster between neighbours."""
+        """Put the elements into their layers: cards alone, neighbouring buttons of one family
+        as a block; a pilaster between neighbours."""
         for box in self.layer_boxes.values():
             child = box.get_first_child()
             while child:
                 nxt = child.get_next_sibling()
                 box.remove(child)
                 child = nxt
-        for w in self.modules.values():  # (a hidden module may still sit somewhere)
+        for w in self.modules.values():  # (a hidden element may still sit in an old block)
             parent = w.get_parent()
             if parent is not None:
                 parent.remove(w)
+        compact = (self.tier or "full") in ("compact", "mini", "tiny")
         used = 0
+        self.blocks = []
         for layer, ids in lay.items():
             box = self.layer_boxes[layer]
-            first = True
-            # a layer without a stretching module: its last content module takes the rest (not
-            # the button column, nor the price cards, which would show a cut-off column)
-            visible = [m for m in ids if m in shown]
-            stretch = None if any(MODULES[m].get("flex") for m in visible) else \
-                next((m for m in reversed(visible) if m not in NO_STRETCH), None)
-            for mid in visible:
-                if not MODULES[mid].get("flex") and mid not in NO_STRETCH:
-                    self.modules[mid].set_hexpand(mid == stretch)
-            for mid in ids:
-                if mid not in shown:
-                    continue
-                if not first:
+            parts = elements.items([e for e in ids if e in shown], self.MODULES)
+            flexible = any(self.MODULES[x].get("flex") for kind, v in parts
+                           for x in ([v] if kind == "card" else v))
+            # a layer without a stretching element: its last card takes the rest (not the price
+            # cards, which would show a cut-off column)
+            stretch = None if flexible else next((v for kind, v in reversed(parts)
+                                                  if kind == "card" and v not in NO_STRETCH), None)
+            for i, (kind, v) in enumerate(parts):
+                if i:
                     if used == len(self.pilaster_pool):
                         self.pilaster_pool.append(Pilaster())
                     self.pilaster_pool[used].set_visible(not self.calm())
                     box.append(self.pilaster_pool[used])
                     used += 1
-                box.append(self.modules[mid])
-                first = False
+                if kind == "card":
+                    w = self.modules[v]
+                    if not self.MODULES[v].get("flex") and v not in NO_STRETCH:
+                        w.set_hexpand(v == stretch)
+                    box.append(w)
+                    self.blocks.append((layer, "card", w, [v]))
+                else:
+                    w = self.make_block(v, compact)
+                    box.append(w)
+                    self.blocks.append((layer, "block", w, v))
         self.frieze.pilasters = self.pilaster_pool[:used]
         self.frieze.queue_draw()
         self.chatview.update()  # the chat connects only while it is part of the bar
+
+    def make_block(self, ids, compact):
+        """Neighbouring buttons as one block: plaques as a closed rectangle (rows spread evenly),
+        text under them, small buttons in a row under them; small ones alone in two columns."""
+        block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        block.add_css_class("btn-block")
+        bigs = [e for e in ids if self.MODULES[e]["kind"] == "big"]
+        texts = [e for e in ids if self.MODULES[e]["kind"] == "text"]
+        smalls = [e for e in ids if self.MODULES[e]["kind"] == "small"]
+        block.set_hexpand(any(self.MODULES[e].get("flex") for e in ids))
+        if bigs:
+            rows = elements.plaque_rows(len(bigs), compact)
+            grid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, homogeneous=True)
+            grid.set_vexpand(True)
+            per_row = [len(bigs) // rows + (1 if r < len(bigs) % rows else 0) for r in range(rows)]
+            k = 0
+            for n in per_row:
+                row = Gtk.Box(spacing=8, homogeneous=True)
+                for e in bigs[k:k + n]:
+                    w = self.modules[e]
+                    w.set_hexpand(True)
+                    w.set_vexpand(True)
+                    row.append(w)
+                k += n
+                grid.append(row)
+            block.append(grid)
+        for e in texts:
+            block.append(self.modules[e])
+        if smalls:
+            if bigs or texts:
+                row = Gtk.Box(spacing=2, homogeneous=True)
+                for e in smalls:
+                    self.modules[e].set_vexpand(False)
+                    row.append(self.modules[e])
+                block.append(row)
+            else:  # only small buttons: two columns filling the bar's height
+                grid = Gtk.Grid(row_spacing=3, column_spacing=3, row_homogeneous=True, column_homogeneous=True)
+                grid.set_vexpand(True)
+                cols = 1 if len(smalls) <= 2 else 2
+                for i, e in enumerate(smalls):
+                    w = self.modules[e]
+                    w.set_vexpand(True)
+                    grid.attach(w, i % cols, i // cols, 1, 1)
+                block.append(grid)
+        return block
+
+    def block_width(self, ids, t, f):
+        """A block's width from the tier's units: plaque columns, or the small buttons."""
+        bigs = [e for e in ids if self.MODULES[e]["kind"] == "big"]
+        smalls = [e for e in ids if self.MODULES[e]["kind"] == "small"]
+        texts = [e for e in ids if self.MODULES[e]["kind"] == "text"]
+        compact = (self.tier or "full") in ("compact", "mini", "tiny")
+        w = 0
+        if bigs:
+            rows = elements.plaque_rows(len(bigs), compact)
+            cols = -(-len(bigs) // rows)
+            scale = max(self.MODULES[e].get("scale", 1.0) for e in bigs)
+            w = cols * t["btn_unit"] * scale + (cols - 1) * 8
+        if smalls:
+            if bigs or texts:
+                w = max(w, len(smalls) * t["small_unit"])
+            else:
+                w = max(w, (1 if len(smalls) <= 2 else 2) * t["small_unit"] + 3)
+        if texts:
+            w = max(w, t["small_unit"] * 2.4)
+        factor = max(self.module_size(e) for e in ids)
+        return max(0, round(w * f * factor))
 
     def calm(self):
         """Theme "calm": less visual clutter (no statues, frieze, pilasters, marble or glow)."""
@@ -1206,9 +1273,11 @@ class PoeBar(Gtk.Application):
         self.apply_tier(force=True)  # statues and the room they take
         self.update_tray()
 
-    def set_bar_layout(self, lay, sizes=None, statues=None):
-        """From the Customize window: the new arrangement, applied at once and saved."""
-        self.config["bar_parts"] = {k: list(v) for k, v in lay.items()}
+    def set_bar_layout(self, lay, sizes=None, statues=None, hidden=None):
+        """From the editors: the new arrangement, applied at once and saved."""
+        if hidden is None:
+            hidden = self.hidden_modules()
+        self.config["bar_parts"] = {**{k: list(v) for k, v in lay.items()}, "hidden": list(hidden)}
         if sizes is not None:
             self.config["module_size"] = {k: round(float(v), 2) for k, v in sizes.items()
                                           if abs(float(v) - 1.0) > 0.001}
@@ -1848,6 +1917,7 @@ class PoeBar(Gtk.Application):
         self.statue_l = Niche("venus.png")
         self.statue_r = Niche("diane.png")
         self.pilaster_pool = []  # pilasters between modules, made as the layout needs them
+        self.modules = {}        # element id -> widget (elements.py)
         self.frieze = Frieze([])
         center = Gtk.Overlay()
         center.set_hexpand(True)
@@ -1882,9 +1952,6 @@ class PoeBar(Gtk.Application):
         trade.add_css_class("v3")
         trade.set_vexpand(True)
         trade.connect("clicked", self.on_trade_tool)
-        self.tcol = tcol = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        tcol.append(tog)
-        tcol.append(trade)
 
         # three layers in the same place, they cross-fade: "market" (links, run panel, regex,
         # prices), "guide" (the zone guide of the campaign) and "chart" (price history)
@@ -1897,11 +1964,10 @@ class PoeBar(Gtk.Application):
         root.append(self.layers)
         self.layers.add_controller(self.layers_rclick)
 
-        # link grid (takes the room the other sections leave)
-        # rows of equal height, each as wide as the whole block (see render_game)
-        self.links = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, homogeneous=True)
-        self.links.set_hexpand(True)
-        market.append(self.links)
+        # the link plaques: one element each (filled per game by render_game)
+        self.link_buttons = {}
+        for lid in elements.LINK_ORDER:
+            self.link_button("link:" + lid)
 
         # run panel: area, run timer, deaths, session, links for the area (from the game's Client.txt)
         self.runbox = rb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
@@ -1975,9 +2041,7 @@ class PoeBar(Gtk.Application):
         sc.add_controller(wheel)
         market.append(sc)
 
-        # control column: the chart layer's button, when the rates are from, refresh, settings
-        self.mctl = ctl = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        ctl.set_hexpand(False)
+        # the buttons, one element each: Chart, the rates' time, refresh, settings, quit
         chart_btn = Gtk.Button()
         chart_lbl = Gtk.Label(label=T("Chart\n▸"), justify=Gtk.Justification.CENTER)
         chart_btn.set_child(chart_lbl)
@@ -1986,7 +2050,6 @@ class PoeBar(Gtk.Application):
         chart_btn.set_vexpand(True)
         chart_btn.set_tooltip_text(T("Price history of the selected currency (or click a price card)"))
         chart_btn.connect("clicked", lambda *_: self.show_layer(self.layer_of("chart", "rates") or "chart"))
-        ctl.append(chart_btn)
         self.status = Gtk.Label(label="", xalign=0.5, justify=Gtk.Justification.CENTER)
         self.status.set_wrap(True)
         self.status.set_wrap_mode(2)  # Pango.WrapMode.WORD_CHAR
@@ -1994,25 +2057,47 @@ class PoeBar(Gtk.Application):
         self.status.set_ellipsize(3)  # never widen the bar
         self.status.set_max_width_chars(8)
         self.status.add_css_class("status")
-        ctl.append(self.status)
-        brow = Gtk.Box(spacing=2, homogeneous=True)
-        brow.append(self.small_button("⟳", T("Refresh the rates now"), lambda *_: self.refresh_rates(force=True)))
-        brow.append(self.small_button("⚙", T("Settings: bar height, screen, font size, animations"),
-                                      self.open_settings))
-        brow.append(self.small_button("⏻", T(QUIT_TIP), lambda *_: self.quit()))
-        ctl.append(brow)
-        market.append(ctl)
+        sb = self.small_button
+        refresh = lambda *_: self.refresh_rates(force=True)  # noqa: E731
+        main = lambda *_: self.show_layer("market")  # noqa: E731
+        buttons = {
+            "browser": tog, "tradetool": trade, "go_chart": chart_btn, "status": self.status,
+            "refresh": sb("⟳", T("Refresh the rates now"), refresh),
+            "settings": sb("⚙", T("Settings: bar height, screen, font size, animations"), self.open_settings),
+            "quit": sb("⏻", T(QUIT_TIP), lambda *_: self.quit()),
+            "go_main_c": sb(T("◂ Main"), T("Back to the main layer"), main),
+            "refresh_c": sb("⟳", T("Refresh the rates now"), refresh),
+            "settings_c": sb("⚙", T("Settings"), self.open_settings),
+            "guide_prev": sb("◀", T("Previous guide page"), lambda *_: self.guide_step(-1)),
+            "guide_next": sb("▶", T("Next guide page"), lambda *_: self.guide_step(1)),
+            "go_main_g": sb(T("Main"), T("Back to the main layer"), main),
+            "settings_g": sb("⚙", T("Settings: zone guide, height, screen…"), self.open_settings),
+            "quit_g": sb("⏻", T(QUIT_TIP), lambda *_: self.quit()),
+        }
         from .chatview import ChatView
         self.chatview = ChatView(self)
-        # every module by name; apply_layout() puts them into their layers
-        self.modules = {"tools": tcol, "links": self.links, "run": rb, "regex": rbox, "mnav": ctl,
-                        "cinfo": self.cinfo, "rates": sc, "chart": self.chartbox,
-                        "gzone": self.gzone, "gnow": self.g_now, "gnext": self.g_next,
-                        "ginfo": self.g_info, "gspeed": self.gspeed, "twitch": self.chatview}
+        # every element by id (elements.py); apply_layout() puts them into their layers
+        self.modules.update({"run": rb, "regex": rbox, "cinfo": self.cinfo, "rates": sc, "chart": self.chartbox,
+                             "gzone": self.gzone, "gnow": self.g_now, "gnext": self.g_next,
+                             "ginfo": self.g_info, "gspeed": self.gspeed, "twitch": self.chatview})
+        self.modules.update(buttons)
         self.structure = None
         self.animated = [self.statue_l, self.statue_r]
         for n in (self.statue_l, self.statue_r):
             n.kick = self.kick_anim
+
+    def link_button(self, eid):
+        """The plaque of one link element (made once, filled by render_game)."""
+        b = self.modules.get(eid)
+        if b is None:
+            b = Gtk.Button()
+            b.add_css_class("link")
+            b.set_hexpand(True)
+            b.set_vexpand(True)
+            b.link_url = None
+            b.connect("clicked", lambda btn: btn.link_url and self.on_link(btn, btn.link_url))
+            self.modules[eid] = b
+        return b
 
     @staticmethod
     def small_button(label, tip, cb):
@@ -2051,14 +2136,7 @@ class PoeBar(Gtk.Application):
         self.c_range = Gtk.Label(xalign=0)
         self.c_range.add_css_class("run-level")
         self.c_range.set_ellipsize(3)
-        nav = Gtk.Box(spacing=4)
-        back = self.small_button(T("◂ Main"), T("Back to the main layer"), lambda *_: self.show_layer("market"))
-        back.set_hexpand(True)
-        nav.append(back)
-        nav.append(self.small_button("⟳", T("Refresh the rates now"), lambda *_: self.refresh_rates(force=True)))
-        nav.append(self.small_button("⚙", T("Settings"), self.open_settings))
-        nav.append(self.small_button("⏻", T(QUIT_TIP), lambda *_: self.quit()))
-        for w in (self.c_head, self.c_name, vrow, self.c_range, nav):
+        for w in (self.c_head, self.c_name, vrow, self.c_range):  # (its buttons are elements of their own)
             c.append(w)
         box.append(c)
 
@@ -2125,15 +2203,7 @@ class PoeBar(Gtk.Application):
         self.g_deaths.add_css_class("run-deaths")
         trow.append(self.g_time)
         trow.append(self.g_deaths)
-        nav = Gtk.Box(spacing=4)
-        nav.append(small_button("◀", T("Previous guide page"), lambda *_: self.guide_step(-1)))
-        nav.append(small_button("▶", T("Next guide page"), lambda *_: self.guide_step(1)))
-        back = small_button(T("Main"), T("Back to the main layer"), lambda *_: self.show_layer("market"))
-        back.set_hexpand(True)
-        nav.append(back)
-        nav.append(small_button("⚙", T("Settings: zone guide, height, screen…"), self.open_settings))
-        nav.append(small_button("⏻", T(QUIT_TIP), lambda *_: self.quit()))
-        for w in (self.g_act, self.g_zone, self.g_level, trow, nav):
+        for w in (self.g_act, self.g_zone, self.g_level, trow):  # (its buttons are elements of their own)
             z.append(w)
         z.set_hexpand(False)  # the stretching "Market" button must not widen the card
         box.append(z)
@@ -2473,36 +2543,20 @@ class PoeBar(Gtk.Application):
         for deco_widget in (self.statue_l, self.statue_r, self.frieze):
             deco_widget.deco = DECO[g]
             deco_widget.queue_draw()
-        child = self.links.get_first_child()
-        while child:
-            nxt = child.get_next_sibling()
-            self.links.remove(child)
-            child = nxt
-        items = LINKS[g] + [tuple(x) for x in self.config.get(f"extra_links_{g}", [])]
-        # two rows while the names fit, otherwise three. Every row spans the whole width and
-        # the buttons are spread evenly (11 links: 4, 4, 3; a shorter row gets wider buttons),
-        # so the block is always a full rectangle, without empty cells
-        rows = 2 if len(items) <= (6 if self.tier in ("compact", "mini", "tiny") else 8) else 3
-        rows = max(1, min(rows, len(items)))
-        per_row = [len(items) // rows + (1 if r < len(items) % rows else 0) for r in range(rows)]
-        row_boxes = []
-        for n in per_row:
-            rb = Gtk.Box(spacing=8, homogeneous=True)
-            self.links.append(rb)
-            row_boxes += [rb] * n
-        for i, item in enumerate(items):
-            label, url = item[0], item[1]
-            tip = item[2] if len(item) > 2 else ""
-            b = Gtk.Button()
+        # the link plaques of this game, and your own links (new ones get their element)
+        before = set(self.MODULES)
+        self.refresh_elements()
+        for i, (eid, (label, url, tip)) in enumerate(self.game_links(g).items()):
+            b = self.link_button(eid)
             b.set_child(self.site_label(label, url))
-            b.add_css_class("link")
+            for v in range(4):
+                b.remove_css_class(f"v{v}")
             b.add_css_class(f"v{i % 4}")
-            b.set_hexpand(True)
-            b.set_vexpand(True)
-            if tip:
-                b.set_tooltip_text(T(tip))
-            b.connect("clicked", self.on_link, url)
-            row_boxes[i].append(b)
+            b.link_url = url
+            b.set_tooltip_text(tip or None)
+        if set(self.MODULES) != before and self.win is not None:
+            self.structure = None  # an own link more or less: place the elements again
+            GLib.idle_add(lambda: (self.apply_tier(force=False), False)[1])
         name = TRADE_TOOLS[g][0]
         self.trade_btn.set_tooltip_text(T("Start {name} (price check overlay for {game})", name=name, game=GAMES[g]['name']))
         self.selected_id = None

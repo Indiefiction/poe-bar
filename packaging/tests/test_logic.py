@@ -205,5 +205,84 @@ class EmotePrecedenceTest(unittest.TestCase):
         self.assertEqual(names["LUL"], "bttv:1")
 
 
+from poe_bar import elements  # noqa: E402
+
+LINKS_T = {"poe1": [("Trade", "u", ""), ("poedb", "u", ""), ("Cluster-Calc", "u", "")],
+           "poe2": [("Trade", "u", ""), ("poe2db", "u", ""), ("Renly's Tools", "u", "")]}
+
+
+class ElementsTest(unittest.TestCase):
+    def known(self, own=None, standalone=True):
+        return elements.catalog(LINKS_T, own or {}, standalone)
+
+    def test_catalog(self):
+        k = self.known()
+        self.assertIn("link:trade", k)
+        self.assertEqual(k["link:db"]["name"], "poedb / poe2db")
+        self.assertIn("link:cluster", k)   # PoE 1 only, still known
+        self.assertNotIn("browser", k)     # PC edition only
+        self.assertIn("browser", self.known(standalone=False))
+        own = self.known({"poe2": [["Mobalytics", "https://mobalytics.gg"]]})
+        oid = elements.own_id("https://mobalytics.gg")
+        self.assertEqual(own[oid]["name"], "Mobalytics")
+        self.assertEqual(own[oid]["family"], "link")
+
+    def test_default(self):
+        layers, hidden = elements.repair(None, self.known())
+        self.assertEqual(layers["market"][:3], ["link:trade", "link:db", "link:renly"])
+        self.assertIn("go_chart", layers["market"])
+        self.assertEqual(hidden, ["twitch"])
+        self.assertEqual(sorted(x for ids in layers.values() for x in ids) + hidden,
+                         sorted(x for ids in layers.values() for x in ids) + hidden)
+
+    def test_old_arrangement(self):
+        old = {"market": ["tools", "links", "run", "regex", "mnav"], "chart": ["cinfo", "rates", "chart"],
+               "guide": ["gzone", "gnow", "gnext", "ginfo", "gspeed"]}
+        layers, hidden = elements.repair(old, self.known())
+        m = layers["market"]
+        self.assertEqual(m[0], "link:trade")
+        self.assertEqual(m[-5:], ["go_chart", "status", "refresh", "settings", "quit"])
+        self.assertEqual(layers["chart"][:4], ["cinfo", "go_main_c", "refresh_c", "settings_c"])
+        self.assertEqual(layers["guide"][1:3], ["guide_prev", "guide_next"])
+        self.assertIn("twitch", hidden)    # it was not placed
+
+    def test_old_hidden_part_stays_hidden(self):
+        old = {"market": ["links", "run", "mnav"], "chart": ["cinfo", "rates", "chart"],
+               "guide": ["gzone", "gnow", "gnext", "ginfo", "gspeed"]}
+        layers, hidden = elements.repair(old, self.known())
+        self.assertIn("regex", hidden)
+
+    def test_every_element_once(self):
+        k = self.known({"poe1": [["X", "https://x.example"]]})
+        saved = {"market": ["link:trade", "link:trade", "nonsense", "run"], "chart": [], "guide": [],
+                 "hidden": ["run", "twitch"]}
+        layers, hidden = elements.repair(saved, k)
+        placed = [x for ids in layers.values() for x in ids] + hidden
+        self.assertEqual(len(placed), len(set(placed)))
+        self.assertEqual(set(placed), set(k))
+
+    def test_new_own_link_after_the_links(self):
+        saved = {"market": ["run", "link:trade", "link:db", "go_chart"], "chart": ["cinfo"], "guide": ["gzone"],
+                 "hidden": []}
+        k = self.known({"poe2": [["Mobalytics", "https://mobalytics.gg"]]})
+        layers, _ = elements.repair(saved, k)
+        oid = elements.own_id("https://mobalytics.gg")
+        m = layers["market"]
+        i = m.index(oid)
+        self.assertTrue(m[i - 1].startswith("link:"))     # right after a link …
+        self.assertGreater(i, m.index("link:db"))
+        self.assertFalse(any(x.startswith("link:") for x in m[i + 1:]))  # … the last one
+
+    def test_blocks(self):
+        k = self.known()
+        parts = elements.items(["link:trade", "link:db", "run", "go_chart", "status", "refresh", "link:renly"], k)
+        self.assertEqual(parts, [("block", ["link:trade", "link:db"]), ("card", "run"),
+                                 ("block", ["go_chart", "status", "refresh"]), ("block", ["link:renly"])])
+        self.assertEqual(elements.plaque_rows(1, False), 1)
+        self.assertEqual(elements.plaque_rows(2, False), 2)
+        self.assertEqual(elements.plaque_rows(11, False), 3)
+        self.assertEqual(elements.plaque_rows(7, True), 3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -1,4 +1,4 @@
-"""Customize window: the bar's modules (app.MODULES) arranged by the user.
+"""Customize window: the bar's elements (app.MODULES, elements.py) arranged by the user.
 
 Four columns: the three layers (main, chart, guide) and "Hidden". A column lists its modules
 from left to right as they stand in the bar. A module moves by drag and drop (within a
@@ -24,11 +24,11 @@ from .layoutmodel import HIDDEN  # noqa: E402
 class CustomizeWindow(Gtk.Window):
     def __init__(self, app):
         super().__init__(title=T("PoE Bar – Customize"))
-        from .app import LAYERS, MODULES, SIZE_MAX, SIZE_MIN
-        self.app, self.MODULES, self.LAYERS = app, MODULES, LAYERS
+        from .app import LAYERS, SIZE_MAX, SIZE_MIN
+        self.app, self.MODULES, self.LAYERS = app, app.MODULES, LAYERS
         self.SIZE_MIN, self.SIZE_MAX = SIZE_MIN, SIZE_MAX
         self.add_css_class("settings")
-        self.set_default_size(1180, -1)
+        self.set_default_size(1180, 720)
         self.columns = [(key, T("{layer} layer", layer=T(label))) for key, label in LAYERS] + [(HIDDEN, T("Hidden"))]
         self.short = [T(label) for _k, label in LAYERS] + [T("Hidden")]  # for the layer menus
         self.model = app.layout_model()
@@ -45,13 +45,14 @@ class CustomizeWindow(Gtk.Window):
         title.add_css_class("set-title")
         box.append(title)
         hint = Gtk.Label(xalign=0, wrap=True, label=T(
-            "Each layer lists its parts from left to right. Drag a part to another place, into "
-            "another layer or to Hidden; or use ◀ ▶ and its layer menu. Size: wider or narrower than "
-            "the automatic width. Parts marked “stays” keep their layer. Changes apply at once."))
+            "Each layer lists its elements from left to right: cards, every link and every button. Drag one to "
+            "another place, into another layer or to Hidden; or use ◀ ▶ and its layer menu. Width: wider or "
+            "narrower than the automatic width. Changes apply at once."))
         hint.add_css_class("status")
         box.append(hint)
 
         cols = Gtk.Box(spacing=12, homogeneous=True)
+        cols.set_vexpand(True)
         box.append(cols)
         self.lists = {}
         for key, label in self.columns:
@@ -62,7 +63,6 @@ class CustomizeWindow(Gtk.Window):
             lb = Gtk.ListBox()
             lb.set_selection_mode(Gtk.SelectionMode.NONE)
             lb.add_css_class("boxed-list")
-            lb.set_vexpand(True)
             lb.set_size_request(-1, 220)
             placeholder = Gtk.Label(label=T("drop parts here"), xalign=0.5)
             placeholder.add_css_class("status")
@@ -72,7 +72,11 @@ class CustomizeWindow(Gtk.Window):
             drop = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
             drop.connect("drop", self.on_drop, key, lb)
             lb.add_controller(drop)
-            col.append(lb)
+            sc = Gtk.ScrolledWindow()  # every link and button is a row: the columns scroll
+            sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            sc.set_vexpand(True)
+            sc.set_child(lb)
+            col.append(sc)
             cols.append(col)
             self.lists[key] = lb
 

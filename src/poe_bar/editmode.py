@@ -99,16 +99,26 @@ class EditOverlay(Gtk.Widget):
         for mid, r in self.module_rects():
             if _inside((x, y), r):
                 cx, cy = self.close_center(r)
-                if math.hypot(x - cx, y - cy) <= 10:
+                if math.hypot(x - cx, y - cy) <= (10 if not self.small(r) else 8):
                     return mid, r, "close"
-                if not self.app.MODULES[mid].get("flex") and x >= r[0] + r[2] - GRIP:
+                if self.resizable(mid) and x >= r[0] + r[2] - GRIP:
                     return mid, r, "grip"
                 return mid, r, "body"
         return None, None, None
 
+    def resizable(self, mid):
+        """Cards with a width of their own have a width handle (buttons follow their block)."""
+        m = self.app.MODULES.get(mid, {})
+        return m.get("kind") == "card" and not m.get("flex")
+
+    def small(self, r):
+        """Too small for its name and × all the time: only under the pointer."""
+        return r[2] < 110 or r[3] < 60
+
     @staticmethod
     def close_center(r):
-        return (r[0] + r[2] - 13, r[1] + r[3] - 13)
+        d = 13 if r[2] >= 40 and r[3] >= 40 else 8
+        return (r[0] + r[2] - d, r[1] + r[3] - d)
 
     def accent(self):
         return ACCENT.get(self.app.game, ACCENT["poe2"])
@@ -228,21 +238,21 @@ class EditOverlay(Gtk.Widget):
             if not model.can_move(mid, layer):
                 t = ("bad",)
             else:
-                rects = self.module_rects()
-                k = sum(1 for _m, r in rects if r[0] + r[2] / 2 < x)
+                rects = [(m, r) for m, r in self.module_rects() if m != mid]
                 ids = model.lay[layer]
-                index = ids.index(rects[k][0]) if k < len(rects) else len(ids)
                 if not rects:
-                    line = self.get_width() / 2
-                elif k == 0:
-                    line = rects[0][1][0] - 4
-                elif k == len(rects):
-                    r = rects[-1][1]
-                    line = r[0] + r[2] + 4
+                    t = ("layer", layer, len(ids), (self.get_width() / 2, 6, self.get_height() - 6))
                 else:
-                    a, b = rects[k - 1][1], rects[k][1]
-                    line = (a[0] + a[2] + b[0]) / 2
-                t = ("layer", layer, index, max(4, min(self.get_width() - 4, line)))
+                    def dist(r):
+                        dx = max(r[0] - x, 0, x - (r[0] + r[2]))
+                        dy = max(r[1] - y, 0, y - (r[1] + r[3]))
+                        return dx * dx + dy * dy
+                    near, r = min(rects, key=lambda mr: dist(mr[1]))
+                    after = x > r[0] + r[2] / 2
+                    index = ids.index(near) + (1 if after else 0)
+                    lx = r[0] + r[2] + 3 if after else r[0] - 3
+                    lx = max(4, min(self.get_width() - 4, lx))
+                    t = ("layer", layer, index, (lx, r[1] + 2, r[1] + r[3] - 2))
         self.target = t
 
     def start_tab_timer(self, key):
@@ -347,14 +357,18 @@ class EditOverlay(Gtk.Widget):
                 cr.set_source_rgba(*acc, 0.08)
                 cr.rectangle(x + 2, y + 2, rw - 4, rh - 4)
                 cr.fill()
-            self.draw_label(cr, mid, r, acc, model)
-            if not self.app.MODULES[mid].get("flex"):  # width handle: a grip on the right edge
+            tiny = self.small(r)
+            if not tiny or hot:
+                self.draw_label(cr, mid, r, acc, model)
+            if self.resizable(mid):  # width handle: a grip on the right edge
                 gx = x + rw - 5
                 cr.set_source_rgba(*acc, 0.9 if hot else 0.45)
                 for dy in (-8, -3, 2, 7):
                     cr.rectangle(gx - 1.5, y + rh / 2 + dy, 3, 3)
                 cr.fill()
             cx, cy = self.close_center(r)
+            if tiny and not hot:
+                continue
             if self.app.MODULES[mid].get("locked"):
                 self.draw_lock(cr, cx, cy, acc)
             else:
@@ -368,13 +382,13 @@ class EditOverlay(Gtk.Widget):
                     cr.line_to(cx + 4, cy + 4 * s)
                 cr.stroke()
         t = self.target if self.drag and self.drag["mode"] == "move" else None
-        if t and t[0] == "layer":  # where it lands: a glowing line
-            lx = t[3]
+        if t and t[0] == "layer":  # where it lands: a glowing line beside its new neighbour
+            lx, y0, y1 = t[3]
             for width, alpha in ((9, 0.18), (5, 0.35), (2.5, 1.0)):
                 cr.set_source_rgba(*acc, alpha)
                 cr.set_line_width(width)
-                cr.move_to(lx, 6)
-                cr.line_to(lx, h - 6)
+                cr.move_to(lx, y0)
+                cr.line_to(lx, y1)
                 cr.stroke()
         if self.drag and self.drag["mode"] == "resize":
             mid = self.drag["mid"]
@@ -415,10 +429,15 @@ class EditOverlay(Gtk.Widget):
         layout = PangoCairo.create_layout(cr)
         layout.set_font_description(Pango.FontDescription.from_string("Noto Sans, Segoe UI, sans 9"))
         layout.set_text(name, -1)
-        layout.set_width(int(max(20, rw - 44) * Pango.SCALE))
+        tiny = self.small(r)
+        layout.set_width(int((260 if tiny else max(20, rw - 44)) * Pango.SCALE))
         layout.set_ellipsize(Pango.EllipsizeMode.END)
         tw, th = layout.get_pixel_size()
-        bx, by = x + 6, y + rh - th - 10
+        if tiny:  # a small button: its name above it (or below, at the top edge), not inside it
+            bx = max(4, min(self.get_width() - tw - 16, x))
+            by = y - th - 10 if y - th - 10 > 30 else y + rh + 6
+        else:
+            bx, by = x + 6, y + rh - th - 10
         cr.set_source_rgba(0.06, 0.06, 0.08, 0.88)
         self.round_rect(cr, bx - 2, by - 2, tw + 12, th + 6, 4)
         cr.fill()
