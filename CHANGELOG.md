@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- KDE (from source): the bar started in the middle of the screen once the bar's parts had been customized: their arrangement was saved under "layout", the key of the window layout backend, so no layout script was loaded. The arrangement has its own key now ("bar_parts"); an old one is moved on start
 - Twitch chat as a part of the bar (hidden at first: add it in settings → Twitch, or drag it in while editing the bar): read only and anonymous (no login, no token), with Twitch, 7TV, BTTV and FFZ emotes, animated ones moving (not in the calm theme or with animations off); names in their colours, role marks, optional time, at most 150 messages, deleted messages and timeouts removed; it follows new messages and holds while you scroll up ("▼ new messages"). Settings → Twitch: channel, on/off, emote services, time, text size. Tray: on/off once a channel is set
 - Settings in pages with a sidebar: General, Bar, Zone guide, Links, Twitch, Advanced (the last page shown is remembered). New: a link editor for your own links per game (name, URL, drag to reorder, delete; wrong URLs are marked), the path to Client.txt with a file chooser, open the config folder, reset all settings (with a question first; the old file is kept as config.json.bak), version
 - Tray menu in a new order: show the bar, edit the bar at the top; Appearance (theme, font size, height), screen, language and, on Windows, placement and width; settings and quit last

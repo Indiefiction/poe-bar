@@ -455,6 +455,11 @@ class PoeBar(Gtk.Application):
                          flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.config_path = config_path
         self.config = load_json(config_path, {})
+        if isinstance(self.config.get("layout"), dict):
+            # 0.2.0-dev.6 to .8 kept the parts' arrangement under "layout", the key of the window
+            # layout backend: the KDE edition then placed nothing. Moved to its own key.
+            self.config.setdefault("bar_parts", self.config.pop("layout"))
+            save_json(config_path, self.config)
         i18n.setup(self.config.get("language", "auto"))  # before any window is built
         # site icons of the link buttons (favicons.py): shown boxes, fetch queue, worker
         self.site_boxes, self.site_queue, self.site_done = [], [], set()
@@ -474,7 +479,7 @@ class PoeBar(Gtk.Application):
                                       layout or "dock")
         else:
             self.layout = make_layout({"monitor": self.config.get("monitor", "primary"), "bar_height": 160},
-                                      layout or self.config.get("layout", "auto"))
+                                      layout or self.layout_backend_choice())
         self.connect("shutdown", lambda *_: (self.stop_gamelog(), self.layout.stop(),
                                              self.tray and hasattr(self.tray, "close") and self.tray.close()))
         act = Gio.SimpleAction.new("settings", None)
@@ -753,6 +758,11 @@ class PoeBar(Gtk.Application):
         if dock is not None and dock.mode == "appbar" and not self.size_override:
             width = dock.logical_width()  # Windows: the bar may be narrower than the screen
         return width, self.layout.settings.get("bar_height") or 160
+
+    def layout_backend_choice(self):
+        """Config "layout": the window layout backend ("auto", "kwin", "dock", "none")."""
+        v = self.config.get("layout", "auto")
+        return v if v in ("auto", "kwin", "dock", "none") else "auto"
 
     def placement(self):
         """Windows: "bottom" (screen's bottom edge, over the taskbar), "appbar" (above the
@@ -1076,7 +1086,7 @@ class PoeBar(Gtk.Application):
     def bar_layout(self):
         """{layer: [module ids, left to right]} from config "layout", repaired: every module at
         most once, locked ones in their layer (added if missing), PC-only ones only there."""
-        raw = self.config.get("layout")
+        raw = self.config.get("bar_parts")
         raw = raw if isinstance(raw, dict) else {}
         out, seen = {}, set()
         for layer, _label in LAYERS:
@@ -1198,7 +1208,7 @@ class PoeBar(Gtk.Application):
 
     def set_bar_layout(self, lay, sizes=None, statues=None):
         """From the Customize window: the new arrangement, applied at once and saved."""
-        self.config["layout"] = {k: list(v) for k, v in lay.items()}
+        self.config["bar_parts"] = {k: list(v) for k, v in lay.items()}
         if sizes is not None:
             self.config["module_size"] = {k: round(float(v), 2) for k, v in sizes.items()
                                           if abs(float(v) - 1.0) > 0.001}
