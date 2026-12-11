@@ -238,6 +238,9 @@ DE = {
     "rec. {lo} | {me} | {hi}": "empf. {lo} | {me} | {hi}",
     "you {me}": "du {me}",
     "starts with a new character": "startet mit einem neuen Charakter",
+    "Reset the speedrun": "Speedrun zurücksetzen",
+    "Starts by itself when a new character enters the first zone. Right-click: reset the speedrun":
+        "Startet von selbst, wenn ein neuer Charakter die erste Zone betritt. Rechtsklick: Speedrun zurücksetzen",
     "in {zone}": "in {zone}",
     "Campaign done": "Kampagne geschafft",
     "  (Best {t})": "  (Bestzeit {t})",

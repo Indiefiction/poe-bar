@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Speedrun timer: a new character in act 1 is noticed. Going back to the first zone during act 1 kept the run (a waypoint, a detour), so a character started anew there carried on the old time; now a level-up of another character during act 1 starts the run over, counted from its entry into the first zone. Another character later in the campaign (an alt) does not touch the run
+- Speedrun timer: right-click on its card → *Reset the speedrun* clears the run by hand (the best times stay); the next one starts with the next character in the first zone. The card's tooltip says how it starts
 - AppImage on KDE: the Plasma panel is reachable again. A panel set to *Dodge windows* counts as shown, so it is not raised when the mouse touches the screen edge, and stayed behind the bar. The KWin script brings the panels under the bar to the front while the mouse is at the bottom edge, and the bar again once the mouse has left them
 - AppImage on KDE with a tiling script (seen with Krohnkite): the bar started in the middle of the screen. Its layer-shell namespace was "poe-bar", and KWin makes any name it does not know a normal window, which the tiling script then placed; the namespace is "dock" now, so KWin treats the bar as a panel like Plasma's and scripts leave it alone
 - AppImage: the bar spans the whole width of the screen again (it ended where its content ended, e.g. 1359 of 1920 px; the window was not resizable, so GTK kept its natural width instead of the width the compositor gave it)

@@ -705,9 +705,13 @@ class Checklist:
 class Speedrun:
     """Campaign timer with splits per act.
 
-    Starts when a new character enters the first zone. Counts while you are in a
+    Starts when a new character enters the first zone. Going back there during act 1
+    keeps the run (a waypoint, a detour); but when a level-up in the log names another
+    character while the run is still in act 1, that is a new character: the run starts
+    over, counted from its last entry into the first zone. Counts while you are in a
     campaign area and not AFK; pauses in hideouts, maps and between game sessions.
-    Each act's time is compared with your best time for that act."""
+    Each act's time is compared with your best time for that act. reset() clears the
+    run by hand (the best times stay)."""
 
     def __init__(self, data, state):
         self.data = data
@@ -725,13 +729,44 @@ class Speedrun:
             acts = self.s.setdefault("acts", {})
             k = str(self.s.get("act", 0))
             acts[k] = acts.get(k, 0.0) + d
+            if self.s.get("redo") and self.s.get("act", 0) == 0:
+                self.s["redo"]["elapsed"] += d  # the time since the last entry into the first zone
+
+    def reset(self):
+        """Clear the run by hand; the next one starts in the first zone. Best times stay."""
+        best = self.s.get("best", {})
+        self.s.clear()
+        self.s["best"] = best
+        self.active_since = None
+
+    def _new_character(self, t, name):
+        """Another character levelled up during act 1: start the run over from its entry
+        into the first zone (or from now, if that entry is not in the log)."""
+        self._acc(t)
+        redo = self.s.get("redo") or {"t": t, "elapsed": 0.0}
+        self.s.update({"start": redo["t"], "elapsed": redo["elapsed"], "acts": {"0": redo["elapsed"]},
+                       "act": 0, "done": False, "char": name, "redo": None})
+        if self.active_since is not None:
+            self.active_since = t
 
     def feed(self, ev):
         """One event from gamelog.LogState.events. Returns True if something changed."""
         t = ev[1]
+        kind = ev[0]
+        if kind == "char":  # read again after a restart it changes nothing: no time check
+            name = ev[2]
+            if not self.running() or name == self.s.get("char"):
+                return False
+            if self.s.get("char") is None:
+                self.s["char"] = name  # the run's character, from its first level-up
+            elif self.s.get("act", 0) == 0:
+                self._new_character(t, name)
+            else:
+                return False  # another character later in the campaign (an alt): not this run
+            self.s["active"] = self.active_since is not None
+            return True
         if t <= self.s.get("last", 0):
             return False  # already counted (the log is read again after a restart)
-        kind = ev[0]
         if kind == "session":
             self.active_since = None  # the time between two game sessions does not count
         elif kind == "afk":
@@ -744,7 +779,12 @@ class Speedrun:
             last_act = len(ACT_NAMES[self.data.game]) - 1
             if code == FIRST_AREA[self.data.game] and not (self.running() and self.s.get("act", 0) == 0):
                 # a new character (going back there during act 1 keeps the run)
-                self.s.update({"start": t, "elapsed": 0.0, "acts": {}, "act": 0, "done": False, "code": code})
+                self.s.update({"start": t, "elapsed": 0.0, "acts": {}, "act": 0, "done": False, "code": code,
+                               "char": None, "redo": None})
+            elif code == FIRST_AREA[self.data.game]:
+                # back in the first zone during act 1: the same character, or a new one; a
+                # level-up of another character will tell (see _new_character)
+                self.s["redo"] = {"t": t, "elapsed": 0.0}
             elif self.running() and info is not None and "labyrinth" not in code:
                 # (Exile UI lists the Labyrinth's Aspirants' Plaza under act 10; visiting it is no act change)
                 act = self.s.get("act", 0)
@@ -881,6 +921,10 @@ class GuideSession:
 
     def pause(self, t):
         self.speedrun.pause(t)
+        self.save()
+
+    def reset_speedrun(self):
+        self.speedrun.reset()
         self.save()
 
     def save(self):

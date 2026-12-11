@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Logic tests without a window: the bar's layout model (and, once there, the Twitch parser).
+"""Logic tests without a window: the bar's layout model, the Twitch parser, the elements, the campaign timer.
 
     python3 packaging/tests/test_logic.py
 """
@@ -282,6 +282,64 @@ class ElementsTest(unittest.TestCase):
         self.assertEqual(elements.plaque_rows(2, False), 2)
         self.assertEqual(elements.plaque_rows(11, False), 3)
         self.assertEqual(elements.plaque_rows(7, True), 3)
+
+
+class SpeedrunTest(unittest.TestCase):
+    """The campaign timer (guide.Speedrun): new characters, going back, reset."""
+
+    class Data:
+        game = "poe2"
+        areas = {"g1_1": {"act": 0}, "g1_2": {"act": 0}, "g2_1": {"act": 1}}
+
+    def run_events(self, events, state=None):
+        from poe_bar.guide import Speedrun
+        sr = Speedrun(self.Data(), state if state is not None else {})
+        for ev in events:
+            sr.feed(ev)
+        return sr
+
+    def test_new_character_in_act_one_starts_over(self):
+        sr = self.run_events([("area", 1000, "G1_1", 1), ("char", 1010, "Alpha", 2), ("area", 1100, "G1_2", 2),
+                              ("area", 1200, "G1_1", 1), ("char", 1230, "Beta", 2)])
+        self.assertEqual(sr.s["start"], 1200)
+        self.assertEqual(sr.s["char"], "Beta")
+        self.assertAlmostEqual(sr.total(1260), 60)  # counted from Beta's entry into the first zone
+
+    def test_same_character_going_back_keeps_the_run(self):
+        sr = self.run_events([("area", 1000, "G1_1", 1), ("char", 1010, "Alpha", 2), ("area", 1100, "G1_2", 2),
+                              ("area", 1200, "G1_1", 1), ("char", 1230, "Alpha", 3)])
+        self.assertEqual(sr.s["start"], 1000)
+        self.assertAlmostEqual(sr.total(1260), 260)
+
+    def test_another_character_later_in_the_campaign_is_not_this_run(self):
+        sr = self.run_events([("area", 1000, "G1_1", 1), ("char", 1010, "Alpha", 2), ("area", 1100, "G2_1", 15),
+                              ("char", 1150, "Alt", 40)])
+        self.assertEqual(sr.s["char"], "Alpha")
+        self.assertEqual(sr.s["start"], 1000)
+
+    def test_new_character_later_in_the_campaign_starts_in_the_first_zone(self):
+        sr = self.run_events([("area", 1000, "G1_1", 1), ("char", 1010, "Alpha", 2), ("area", 1100, "G2_1", 15),
+                              ("area", 1500, "G1_1", 1), ("char", 1520, "Beta", 2)])
+        self.assertEqual(sr.s["start"], 1500)
+        self.assertEqual(sr.s["char"], "Beta")
+
+    def test_reset_keeps_the_best_times(self):
+        sr = self.run_events([("area", 1000, "G1_1", 1), ("char", 1010, "Alpha", 2)], {"best": {"total": 5.0}})
+        sr.reset()
+        self.assertFalse(sr.s.get("start"))
+        self.assertEqual(sr.s["best"], {"total": 5.0})
+        self.assertAlmostEqual(sr.total(1050), 0)
+        sr.feed(("area", 1300, "G1_1", 1))  # the next character starts it again
+        self.assertEqual(sr.s["start"], 1300)
+
+    def test_log_names_the_character_but_not_party_members(self):
+        from poe_bar.gamelog import LogState
+        st = LogState("poe2")
+        for line in ('2026/12/11 10:00:00 1 a [INFO Client 1] : Bob has joined the area.',
+                     '2026/12/11 10:00:05 1 a [INFO Client 1] : Bob (Ranger) is now level 5',
+                     '2026/12/11 10:00:09 1 a [INFO Client 1] : Alpha (Witch) is now level 2'):
+            st.feed(line)
+        self.assertEqual([e[2] for e in st.events if e[0] == "char"], ["Alpha"])
 
 
 if __name__ == "__main__":

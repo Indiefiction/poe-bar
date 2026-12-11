@@ -478,6 +478,9 @@ class PoeBar(Gtk.Application):
         act = Gio.SimpleAction.new("show-layer", GLib.VariantType.new("s"))
         act.connect("activate", lambda _a, v: self.show_layer(v.get_string()))
         self.add_action(act)
+        act = Gio.SimpleAction.new("reset-speedrun", None)
+        act.connect("activate", lambda *_: self.reset_speedrun())
+        self.add_action(act)
         act = Gio.SimpleAction.new("hide-part", GLib.VariantType.new("s"))
         act.connect("activate", lambda _a, v: self.hide_part(v.get_string()))
         self.add_action(act)
@@ -872,6 +875,12 @@ class PoeBar(Gtk.Application):
         self.save_config()
         GLib.idle_add(self.restart, False)
 
+    def reset_speedrun(self):
+        """Right-click on the speedrun card: clear the run; the next starts in the first zone."""
+        if self.gsession is not None:
+            self.gsession.reset_speedrun()
+            self.tick_guide()
+
     def hide_part(self, mid):
         self.layout_model().hide(mid)
         self.release_layout_model()
@@ -901,6 +910,8 @@ class PoeBar(Gtk.Application):
         top.append(T("Edit the bar…"), "app.edit")
         if mid and self.layout_model().can_move(mid, "hidden"):
             top.append(T("Hide “{part}”", part=T(self.MODULES[mid]["name"])), f"app.hide-part::{mid}")
+        if mid == "gspeed" and self.gsession is not None and self.gsession.speedrun.s.get("start"):
+            top.append(T("Reset the speedrun"), "app.reset-speedrun")
         menu.append_section(None, top)
         layers = Gio.Menu()  # every layer, also when no button leads to it any more
         for key, label in LAYERS:
@@ -2243,6 +2254,8 @@ class PoeBar(Gtk.Application):
         for w in (self.g_total, self.g_actline, self.g_splits):
             s.append(w)
         s.set_hexpand(False)
+        s.set_tooltip_text(T("Starts by itself when a new character enters the first zone. "
+                             "Right-click: reset the speedrun"))
         box.append(s)
         return box
 

@@ -97,7 +97,9 @@ class LogState:
     def reset(self, t):
         self.session_id += 1
         # what happened, in order, for the zone guide and the speedrun timer (guide.py):
-        # ("session", t), ("area", t, code, level), ("afk", t, on)
+        # ("session", t), ("area", t, code, level), ("afk", t, on), ("char", t, name, level):
+        # a level-up of your character (party members' are left out), so the timer notices
+        # a new character
         self.events = []
         # the character is known from its first level-up in the log; until then every
         # death counts that is not a party member's ("has joined the area")
@@ -162,6 +164,7 @@ class LogState:
             if lv.group(1) in self.others:
                 return set()
             self.me, self.char_class, self.level = lv.group(1), lv.group(2), int(lv.group(3))
+            self.events.append(("char", t, self.me, self.level))
             return {"level"}
         j = JOINED.search(rest)
         if j:
