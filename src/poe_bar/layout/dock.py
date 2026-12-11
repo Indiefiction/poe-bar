@@ -9,12 +9,19 @@ Which screen: settings["monitor"] is "game" (the screen the game window is on,
 found over X11, see screens.py), "primary" or a connector name such as "DP-3".
 Windows: an app bar (see win32.py); its screens have no connector names, so they
 are called "Screen 1", "Screen 2", … in the order Windows lists them.
+KDE Plasma (KWin on the session D-Bus), unless config "fit_game" is off: a game in
+Windowed mode keeps its own size and would run on behind the bar, so the backend
+also loads src/poe_bar/kwin/poe-fit.js (fits the game into the free area above the
+bar) over org.kde.kwin.Scripting, like the KWin backend (see kwin.py); on quit it
+unloads it and runs poe-restore.js once (the game maximized again).
 """
 import os
 import shutil
 import sys
 
 WINDOWS = sys.platform == "win32"
+FIT_NAME = "poe-bar-fit"
+FIT_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kwin", "poe-fit.js")
 
 
 def _gdk_monitors():
@@ -119,9 +126,28 @@ class DockLayout:
     def start(self):
         if self.dock:
             self.dock.apply(int(self.settings.get("bar_height") or 160), self.monitor())
+            self.fit_game()
         return True
 
+    def fit_game(self):
+        """KDE: load poe-fit.js once (the game window into the free area above the bar)."""
+        if WINDOWS or getattr(self, "fit_loaded", False) or not self.settings.get("fit_game", True):
+            return
+        from .kwin import KWinLayout, load_script
+        if not os.path.isfile(FIT_SCRIPT) or not KWinLayout.available():
+            return
+        try:
+            self.fit_loaded = load_script(FIT_SCRIPT, FIT_NAME)
+            print("poe-bar: KWin fits the game window above the bar" if self.fit_loaded
+                  else "poe-bar: KWin refused the script that fits the game window", flush=True)
+        except Exception as e:
+            print(f"poe-bar: game window not fitted (KWin): {e}", flush=True)
+
     def stop(self):
+        if getattr(self, "fit_loaded", False):
+            from .kwin import unload_and_restore
+            self.fit_loaded = False
+            unload_and_restore(FIT_NAME)
         if self.dock:
             self.dock.close()
 

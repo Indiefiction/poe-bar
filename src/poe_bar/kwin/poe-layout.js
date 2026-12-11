@@ -12,7 +12,7 @@
 // When a monitor changes resolution, everything is placed again for the new size.
 //
 // What it does, and nothing else:
-//   * Path of Exile 1/2 (Steam window classes steam_app_238960 / steam_app_2694490):
+//   * Path of Exile 1/2 (Steam window classes steam_app_238960 / steam_app_2694490, or the .exe):
 //     no border, no fullscreen, not maximized (poe-restore.js maximizes it when the bar
 //     quits), placed at the top of OUTPUT, height = monitor - BAR_HEIGHT
 //   * the PoE Bar (class local.poebar, title "PoE Bar"): the strip below the game,
@@ -28,7 +28,10 @@ const GAMES = ["steam_app_238960", "steam_app_2694490"];
 const BAR = "local.poebar";
 const BROWSER = "local.poebar.browser";
 
-function isGame(w) { return GAMES.indexOf(w.resourceClass) >= 0; }
+function isGame(w) {  // Steam's class, or the game's own .exe as class (e.g. pathofexile_x64.exe)
+    const c = String(w.resourceClass || "").toLowerCase();
+    return GAMES.indexOf(c) >= 0 || (w.normalWindow && c.indexOf("pathofexile") === 0 && c.endsWith(".exe"));
+}
 function isBrowser(w) { return w.resourceClass === BROWSER && w.normalWindow; }
 function isBar(w) {
     // only the strip itself, not the regex editor dialog of the same app

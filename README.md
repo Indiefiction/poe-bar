@@ -31,7 +31,7 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 | | AppImage | From source |
 |---|---|---|
 | Runs on | any x86_64 distribution (tested: Ubuntu 22.04/24.04, Debian 12, Fedora 45, openSUSE Tumbleweed, Alpine 3.24) | KDE Plasma 6 |
-| Placement | the bar docks itself at the bottom of the screen the game is on (layer-shell on Wayland, a dock window on X11); a maximized game ends above it | a KWin script places game, bar and overlay browser |
+| Placement | the bar docks itself at the bottom of the screen the game is on, across its whole width (layer-shell on Wayland, a dock window on X11); a maximized game ends above it; on KDE Plasma a small KWin script fits the game window into the space above the bar | a KWin script places game, bar and overlay browser |
 | Controls | tray icon: height, screen, font size, language, start with login, settings | tray icon (the same, plus the overlay browser), gear button, settings window |
 | Links | default browser | overlay browser over the game, or default browser |
 | Trade tool button | – | yes |
@@ -47,7 +47,7 @@ chmod +x PoE-Bar-*-x86_64.AppImage
 ./PoE-Bar-*-x86_64.AppImage
 ```
 
-It starts in the tray and shows the bar while PoE 1 or PoE 2 runs. In the game, set *Options → Graphics → Display mode* to **Windowed** and maximize the window. In *Windowed Fullscreen* or *Fullscreen* the game always takes the whole screen and covers the bar; the run panel then says so. Opening the AppImage a second time opens the settings.
+It starts in the tray and shows the bar while PoE 1 or PoE 2 runs. In the game, set *Options → Graphics → Display mode* to **Windowed**. On KDE Plasma the game window then loses its border and fills the space above the bar, also when the bar changes its height; elsewhere maximize it. In *Windowed Fullscreen* or *Fullscreen* the game always takes the whole screen and covers the bar; the run panel then says so. Opening the AppImage a second time opens the settings.
 
 ### Windows (test build)
 
@@ -142,7 +142,7 @@ docs/                       project page (GitHub Pages)
 - It reads `/proc` to detect the game, and the game's own `logs/Client.txt` for the run panel.
 - It talks only to `poe.ninja` and `web.poecdn.com`.
 - Source edition: it loads a KWin script over D-Bus at start and unloads it on exit.
-- AppImage: it asks X11 where the game window is, shows a tray icon over D-Bus and, if you turn it on, writes an autostart entry.
+- AppImage: it asks X11 where the game window is, shows a tray icon over D-Bus and, if you turn it on, writes an autostart entry. On KDE it loads a KWin script that fits the game window above the bar, and unloads it on exit.
 - It does not read game memory, send input to the game or modify game files.
 
 ## Performance

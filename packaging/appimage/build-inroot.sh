@@ -9,7 +9,8 @@ VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/poe_bar/app.py)-dev
 rm -rf "$PY/poe_bar"
 cp -r src/poe_bar "$PY/poe_bar"
 find "$PY/poe_bar" -name __pycache__ -prune -exec rm -rf {} +
-rm -rf "$PY/poe_bar/shims" "$PY/poe_bar/kwin"          # PC edition only
+rm -rf "$PY/poe_bar/shims"                            # PC edition only
+rm -f "$PY/poe_bar/kwin/poe-layout.js"                 # KDE keeps poe-fit.js and poe-restore.js
 mkdir -p "$PY/poe_bar/fonts"
 cp build/fonts/* "$PY/poe_bar/fonts/"                  # Noto Serif (+ Display), OFL 1.1
 install -Dm755 packaging/appimage/poe-bar /usr/bin/poe-bar

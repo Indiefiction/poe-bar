@@ -57,6 +57,36 @@ def _call(dest, path, iface, method, args=None, reply="()"):
     return res.unpack() if res is not None else ()
 
 
+def scripting(method, args, reply):
+    return _call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", method, args, reply)
+
+
+def load_script(path, name):
+    """(Re)load one KWin script under its name and start it. True if KWin took it."""
+    scripting("unloadScript", GLib.Variant("(s)", (name,)), "(b)")
+    (sid,) = scripting("loadScript", GLib.Variant("(ss)", (path, name)), "(i)")
+    if sid < 0:
+        return False
+    # Scripting.start() rather than Script<id>.run(): after an unload KWin reuses the
+    # id, and run() on that path would reach the old, already removed script.
+    scripting("start", None, "()")
+    return True
+
+
+def unload_and_restore(name):
+    """Unload a script, then give the game the whole monitor again (poe-restore.js)."""
+    try:
+        scripting("unloadScript", GLib.Variant("(s)", (name,)), "(b)")
+    except Exception:
+        pass
+    try:
+        if load_script(RESTORE, RESTORE_NAME):
+            time.sleep(0.5)  # it runs once; then remove it again
+        scripting("unloadScript", GLib.Variant("(s)", (RESTORE_NAME,)), "(b)")
+    except Exception as e:
+        print(f"poe-bar: could not maximize the game again: {e}")
+
+
 class KWinLayout:
     name = "kwin"
 
@@ -92,7 +122,7 @@ class KWinLayout:
         return GENERATED
 
     def _scripting(self, method, args, reply):
-        return _call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", method, args, reply)
+        return scripting(method, args, reply)
 
     def start(self):
         try:
@@ -101,14 +131,9 @@ class KWinLayout:
             if old:
                 print("poe-bar: the old installed KWin script 'poe-layout' is active as well; "
                       "disable it in System Settings > Window Management > KWin Scripts")
-            self._scripting("unloadScript", GLib.Variant("(s)", (SCRIPT_NAME,)), "(b)")
-            (sid,) = self._scripting("loadScript", GLib.Variant("(ss)", (path, SCRIPT_NAME)), "(i)")
-            if sid < 0:
+            if not load_script(path, SCRIPT_NAME):
                 print("poe-bar: KWin refused to load the layout script")
                 return False
-            # Scripting.start() rather than Script<id>.run(): after an unload KWin reuses the
-            # id, and run() on that path would reach the old, already removed script.
-            self._scripting("start", None, "()")
             self.loaded = True
             return True
         except Exception as e:
@@ -119,20 +144,8 @@ class KWinLayout:
         """Unload the layout, then give the game the whole monitor again (poe-restore.js)."""
         if not self.loaded:
             return
-        try:
-            self._scripting("unloadScript", GLib.Variant("(s)", (SCRIPT_NAME,)), "(b)")
-        except Exception:
-            pass
         self.loaded = False
-        try:
-            self._scripting("unloadScript", GLib.Variant("(s)", (RESTORE_NAME,)), "(b)")
-            (sid,) = self._scripting("loadScript", GLib.Variant("(ss)", (RESTORE, RESTORE_NAME)), "(i)")
-            if sid >= 0:
-                self._scripting("start", None, "()")
-                time.sleep(0.5)  # it runs once; then remove it again
-            self._scripting("unloadScript", GLib.Variant("(s)", (RESTORE_NAME,)), "(b)")
-        except Exception as e:
-            print(f"poe-bar: could not maximize the game again: {e}")
+        unload_and_restore(SCRIPT_NAME)
 
     def invoke(self, action):
         """Trigger one of the script's shortcuts (show / hide / toggle / close the browser)."""

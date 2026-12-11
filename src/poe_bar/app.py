@@ -459,7 +459,8 @@ class PoeBar(Gtk.Application):
                                        "free_rect": self.config.get("free_rect"),
                                        "over_taskbar": self.placement() != "appbar",
                                        "width_pct": int(self.config.get("bar_width", 100)),
-                                       "align": self.config.get("bar_align", "center")},
+                                       "align": self.config.get("bar_align", "center"),
+                                       "fit_game": bool(self.config.get("fit_game", True))},
                                       layout or "dock")
         else:
             self.layout = make_layout({"monitor": self.config.get("monitor", "primary"), "bar_height": 160},
@@ -562,9 +563,11 @@ class PoeBar(Gtk.Application):
         if hasattr(self.layout, "attach"):
             self.layout.attach(self.win)  # dock backend: layer-shell / X11 dock, before the window shows
         self.fit_type()
-        # Windows: resizable in every placement. A window GTK may not resize gets its content's
-        # natural size, whatever size the bar asks Windows for (it has no frame either way)
-        self.win.set_resizable(self.is_free() or edition.WINDOWS)
+        # Resizable wherever the bar docks itself: a window GTK may not resize gets its content's
+        # natural size, whatever size Windows or the compositor gives it (layer-shell: the whole
+        # screen width; not resizable, the bar ended at its content, e.g. 1359 of 1920 px).
+        # It has no frame either way
+        self.win.set_resizable(self.is_free() or edition.WINDOWS or self.docked_itself())
         self.build()
         self.install_free_handles()
         self.apply_tier(force=True)
@@ -747,6 +750,10 @@ class PoeBar(Gtk.Application):
         if dock is not None and dock.mode == "appbar" and not self.size_override:
             width = dock.logical_width()  # Windows: the bar may be narrower than the screen
         return width, self.layout.settings.get("bar_height") or 160
+
+    def docked_itself(self):
+        """The bar is a layer-shell surface or an X11 dock window (AppImage edition)."""
+        return self.layout.name == "dock" and getattr(self.layout, "mode", "") in ("layer-shell", "x11")
 
     def layout_backend_choice(self):
         """Config "layout": the window layout backend ("auto", "kwin", "dock", "none")."""
@@ -1588,7 +1595,7 @@ class PoeBar(Gtk.Application):
         if not free:
             self.layout.set_dock_layout(over_taskbar=value != "appbar")
         self.layout.set_free(free, self.config.get("free_rect") if free else None)
-        self.win.set_resizable(free or edition.WINDOWS)
+        self.win.set_resizable(free or edition.WINDOWS or self.docked_itself())
         if free and self.rect_src is None:
             self.rect_src = GLib.timeout_add_seconds(1, self.remember_rect)
         elif not free and self.rect_src is not None:

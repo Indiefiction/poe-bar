@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- AppImage: the bar spans the whole width of the screen again (it ended where its content ended, e.g. 1359 of 1920 px; the window was not resizable, so GTK kept its natural width instead of the width the compositor gave it)
+- AppImage on KDE Plasma: the game window fits above the bar. In *Windowed* mode the game kept its own size (e.g. 2552 × 1394 on a 2560 × 1440 screen) and ran on behind the bar; now a small KWin script (`kwin/poe-fit.js`, loaded at start, unloaded on exit) takes its border away and gives it exactly the free area above the bar and any panel, again whenever the bar changes its height. On exit the game is maximized again. `"fit_game": false` in the config turns it off
+- KDE: the game is also recognized by its own `.exe` as window class (non-Steam installs), not only by Steam's class
 - Every element of the bar moves on its own, into any layer: each link (also your own), each button (Chart, refresh, settings, quit, the guide's pages, back to the main layer, browser, trade tool), the rates' time and every card. Buttons of one kind next to each other form a block (plaques as a closed rectangle, small buttons in a row or two columns); a button moved elsewhere is a block of its own there. Nothing is locked any more; the right-click menu always offers every layer (*Show layer*). The currency card and the zone card no longer carry their own button rows: those buttons are elements next to them. Arrangements saved before are converted
 - No frieze along the top any more (the strip with the running Greek key, its rosettes and wreath); the bar's top edge is the silver line, in both themes. One animated effect less
 - KDE (from source): the bar started in the middle of the screen once the bar's parts had been customized: their arrangement was saved under "layout", the key of the window layout backend, so no layout script was loaded. The arrangement has its own key now ("bar_parts"); an old one is moved on start
