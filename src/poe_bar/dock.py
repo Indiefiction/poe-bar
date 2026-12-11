@@ -63,7 +63,10 @@ def backend():
 class Dock:
     """Keeps one window docked at the bottom of a monitor."""
 
-    def __init__(self, win, height, monitor=None, namespace="poe-bar"):
+    # Layer-shell namespace. KWin derives the window type from it ("dock" -> a panel, like
+    # Plasma's); any other name makes the bar a normal window to KWin and its scripts, and a
+    # tiling script such as Krohnkite then tiles it: seen, the bar in the middle of the screen
+    def __init__(self, win, height, monitor=None, namespace="dock"):
         self.win, self.height, self.monitor = win, height, monitor
         self.ls = layer_shell()
         self.appbar = None
