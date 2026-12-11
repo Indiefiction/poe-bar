@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- AppImage on KDE: the Plasma panel is reachable again. A panel set to *Dodge windows* counts as shown, so it is not raised when the mouse touches the screen edge, and stayed behind the bar. The KWin script brings the panels under the bar to the front while the mouse is at the bottom edge, and the bar again once the mouse has left them
 - AppImage on KDE with a tiling script (seen with Krohnkite): the bar started in the middle of the screen. Its layer-shell namespace was "poe-bar", and KWin makes any name it does not know a normal window, which the tiling script then placed; the namespace is "dock" now, so KWin treats the bar as a panel like Plasma's and scripts leave it alone
 - AppImage: the bar spans the whole width of the screen again (it ended where its content ended, e.g. 1359 of 1920 px; the window was not resizable, so GTK kept its natural width instead of the width the compositor gave it)
 - AppImage on KDE Plasma: the game window fits above the bar. In *Windowed* mode the game kept its own size (e.g. 2552 × 1394 on a 2560 × 1440 screen) and ran on behind the bar; now a small KWin script (`kwin/poe-fit.js`, loaded at start, unloaded on exit) takes its border away and gives it exactly the free area above the bar and any panel, again whenever the bar changes its height. On exit the game is maximized again. `"fit_game": false` in the config turns it off

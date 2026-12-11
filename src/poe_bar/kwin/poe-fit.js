@@ -4,8 +4,10 @@
 // reserves the strip at the bottom of the screen; a maximized game ends above it. A game
 // in *Windowed* mode at its own resolution (e.g. 2552 × 1394) is not maximized, though:
 // it keeps its size and runs on behind the bar. poe-bar loads this file at start via
-// D-Bus (org.kde.kwin.Scripting.loadScript) and unloads it when it quits; it has no
-// placeholders and installs nothing.
+// D-Bus (org.kde.kwin.Scripting.loadScript) and unloads it when it quits; it installs
+// nothing. poe-bar fills in one placeholder (the copy it loads is kept in
+// ~/.cache/poe-bar/kwin/poe-fit.js):
+//   BAR_PID     process id of PoE Bar, to tell its bar from other panels
 //
 // What it does, and nothing else:
 //   * Path of Exile 1/2 (Steam window classes steam_app_238960 / steam_app_2694490, or
@@ -14,8 +16,14 @@
 //     free area of its screen: KWin's maximize area, which leaves out the bar and any
 //     panel. Placed again when it moves, when a screen changes and every two seconds
 //     (the area changes when the bar changes its height).
+//   * Plasma panels at the bottom of the bar's screen: the bar is a panel too and lies over
+//     them. A panel set to *Dodge windows* counts as shown and is not raised when the mouse
+//     touches the edge, so it stayed behind the bar. When the mouse reaches the bottom edge
+//     across the bar, those panels come to the front; once the mouse has left them, the bar
+//     does again. Nothing else about the panels is changed.
 
 const GAMES = ["steam_app_238960", "steam_app_2694490"];
+const BAR_PID = @BAR_PID@;
 
 function isGame(w) {
     const c = String(w.resourceClass || "").toLowerCase();
@@ -60,3 +68,37 @@ const timer = new QTimer();
 timer.interval = 2000;
 timer.timeout.connect(reapplyAll);
 timer.start();
+
+// --- Plasma panels: reachable over the bar from the screen's bottom edge
+function isBar(w) { return w.pid === BAR_PID && w.dock; }
+function bar() { return workspace.stackingOrder.filter(isBar)[0]; }
+function contains(g, p) { return p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height; }
+let raised = [];
+
+function panelsUnder(b) {
+    const g = b.frameGeometry;
+    return workspace.stackingOrder.filter(function (w) {
+        const f = w.frameGeometry;
+        return w.dock && !isBar(w) && w.output === b.output
+            && f.y + f.height > g.y && f.x < g.x + g.width && f.x + f.width > g.x;
+    });
+}
+
+function onCursor() {
+    const b = bar();
+    if (!b || !b.output) return;
+    const p = workspace.cursorPos;
+    const s = b.output.geometry;
+    const g = b.frameGeometry;
+    if (p.y >= s.y + s.height - 1 && p.x >= g.x && p.x < g.x + g.width) {
+        if (!raised.length) {
+            raised = panelsUnder(b);
+            raised.forEach(function (w) { workspace.raiseWindow(w); });
+        }
+    } else if (raised.length && !raised.some(function (w) { return !w.hidden && contains(w.frameGeometry, p); })) {
+        raised = [];
+        workspace.raiseWindow(b);
+    }
+}
+
+workspace.cursorPosChanged.connect(onCursor);

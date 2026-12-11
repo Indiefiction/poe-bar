@@ -12,8 +12,9 @@ are called "Screen 1", "Screen 2", … in the order Windows lists them.
 KDE Plasma (KWin on the session D-Bus), unless config "fit_game" is off: a game in
 Windowed mode keeps its own size and would run on behind the bar, so the backend
 also loads src/poe_bar/kwin/poe-fit.js (fits the game into the free area above the
-bar) over org.kde.kwin.Scripting, like the KWin backend (see kwin.py); on quit it
-unloads it and runs poe-restore.js once (the game maximized again).
+bar; Plasma panels under the bar come to the front while the mouse is at the
+screen's bottom edge) over org.kde.kwin.Scripting, like the KWin backend (see
+kwin.py); on quit it unloads it and runs poe-restore.js once (the game maximized again).
 """
 import os
 import shutil
@@ -137,11 +138,23 @@ class DockLayout:
         if not os.path.isfile(FIT_SCRIPT) or not KWinLayout.available():
             return
         try:
-            self.fit_loaded = load_script(FIT_SCRIPT, FIT_NAME)
+            self.fit_loaded = load_script(self.render_fit(), FIT_NAME)
             print("poe-bar: KWin fits the game window above the bar" if self.fit_loaded
                   else "poe-bar: KWin refused the script that fits the game window", flush=True)
         except Exception as e:
             print(f"poe-bar: game window not fitted (KWin): {e}", flush=True)
+
+    @staticmethod
+    def render_fit():
+        """Fill in BAR_PID and write the copy KWin loads (~/.cache/poe-bar/kwin/poe-fit.js)."""
+        from ..config import CACHE_DIR
+        with open(FIT_SCRIPT, encoding="utf-8") as f:
+            js = f.read().replace("@BAR_PID@", str(os.getpid()))
+        path = os.path.join(CACHE_DIR, "kwin", "poe-fit.js")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(js)
+        return path
 
     def stop(self):
         if getattr(self, "fit_loaded", False):
