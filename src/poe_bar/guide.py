@@ -13,6 +13,12 @@ act pages in data/poe2-leveling/. It is a list of zone blocks with steps, reward
 tips, the patch's "visual cues" for finding the way, and league notes. The
 Checklist class follows it like the Guide follows Exile UI's pages.
 
+PoE 2 1.0 (11 December 2026) ended the campaign with Acts 5 and 6 and removed the
+Interludes. Both sources cover Acts 1-4 for 1.0 but not yet the new acts, so PoE
+Bar brings its own data for them in data/poe-bar/ (areas, Exile UI style pages and
+checklist pages; see SOURCE.md there for where the facts come from). GuideData puts
+them after Act 4, in place of the Interludes of Exile UI's area list.
+
 Nothing here touches the game. The guide follows the zone changes PoE Bar already
 reads from the game's log file (gamelog.py); its page and the speedrun timer are
 kept in ~/.cache/poe-bar/guide.json. The parser is plain Python without GTK.
@@ -29,14 +35,18 @@ from .i18n import T
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "exile-ui")
 CHECKLIST_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "poe2-leveling")
+OWN_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "poe-bar")  # PoE 2 1.0: acts 5-6
 STATE_PATH = os.path.join(CACHE_DIR, "guide.json")
 FIRST_AREA = {"poe1": "1_1_1", "poe2": "g1_1"}  # a new character starts here
 ACT_NAMES = {
     "poe1": [f"Act {i}" for i in range(1, 11)] + ["Endgame"],
-    "poe2": ["Act 1", "Act 2", "Act 3", "Act 4", "Interlude 1", "Interlude 2", "Interlude 3", "Endgame"],
+    "poe2": ["Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "Endgame"],  # 1.0: no interludes
 }
 ACT_SHORT = {"poe1": [f"A{i}" for i in range(1, 11)] + ["E"],
-             "poe2": ["A1", "A2", "A3", "A4", "I1", "I2", "I3", "E"]}
+             "poe2": ["A1", "A2", "A3", "A4", "A5", "A6", "E"]}
+# Exile UI shortens some town names for its overlay; the bar has room for the full ones
+FULL_NAMES = {"g1_town": "clearfell encampment", "g2_town": "the ardura caravan", "g3_town": "ziggurat encampment"}
+POE2_OLD_ACTS = 4  # acts of Exile UI's PoE 2 lists that are still in the game (its interludes are not)
 
 GEM, CURRENCY, PLACE = "#5fd6c4", "#e9d9a6", "#9fb6cf"
 # Exile UI draws small pictures; the bar writes words in the game's colours instead.
@@ -97,9 +107,24 @@ def fmt_delta(seconds):
     return f"{sign}{s // 60}:{s % 60:02d}"
 
 
-def _load(name):
-    with open(os.path.join(DATA, name), encoding="utf-8") as f:
+def _load(name, folder=DATA):
+    with open(os.path.join(folder, name), encoding="utf-8") as f:
         return json.load(f)
+
+
+def _poe2(kind):
+    """PoE 2 1.0: Exile UI's acts 1-4, then PoE Bar's acts 5-6, then (areas) the endgame.
+
+    Exile UI's lists still end with the interludes, which 1.0 removed, and the guide
+    with a closing page; both are left out."""
+    exile = _load(f"{kind}-poe2.json")
+    own = _load(f"{kind}-poe2-1.0.json", OWN_DATA)
+    acts = exile[:POE2_OLD_ACTS]
+    if kind == "guide":
+        acts = [[p for p in pages if not (isinstance(p, list) and len(p) == 1 and p[0].startswith("<the_act-tracker"))]
+                for pages in acts]
+        return acts + own
+    return acts + own + exile[-1:]
 
 
 class GuideData:
@@ -108,15 +133,15 @@ class GuideData:
     def __init__(self, game):
         self.game = game
         self.areas = {}
-        for act, zones in enumerate(_load(f"areas-{game}.json")):
+        for act, zones in enumerate(_poe2("areas") if game == "poe2" else _load(f"areas-{game}.json")):
             for z in zones:
                 rec = z.get("recommendation")
                 self.areas[z["id"].lower()] = {
-                    "act": act, "name": title(z.get("name", z["id"])), "lvl": z.get("lvl"),
+                    "act": act, "name": title(FULL_NAMES.get(z["id"].lower()) or z.get("name", z["id"])), "lvl": z.get("lvl"),
                     "rec": tuple(x.strip() for x in rec.split("|")) if rec else None,
                     "recipe": z.get("crafting_recipe")}
         self.pages = []  # (act, condition or None, lines)
-        for act, pages in enumerate(_load(f"guide-{game}.json")):
+        for act, pages in enumerate(_poe2("guide") if game == "poe2" else _load(f"guide-{game}.json")):
             for p in pages:
                 if isinstance(p, dict):
                     self.pages.append((act, p.get("condition"), p.get("lines") or []))
@@ -368,9 +393,12 @@ class Guide:
 #   the checklist says so again; the Runes of Aldur variant stays, for that league only)
 HIDDEN_NOTES = {("clearfell", "0.5.5 verisium anvil")}
 
-CHECKLIST_FILES = ("act1.html", "act2.html", "act3.html", "act4.html", "interludes.html")
-# zone names of the checklist that Exile UI's area list spells differently
-CHECKLIST_ALIASES = {"trial chaos": ["g3_10_airlock"]}  # Exile UI: "temple of chaos"
+# one page per act: domistae's acts 1-4, PoE Bar's acts 5-6 (1.0)
+CHECKLIST_FILES = tuple((CHECKLIST_DATA, f"act{i}.html") for i in range(1, 5)) \
+    + tuple((OWN_DATA, f"act{i}.html") for i in (5, 6))
+# zone names of the checklist that the area list spells differently or files under another act
+CHECKLIST_ALIASES = {"trial chaos": ["g3_10_airlock"],  # Exile UI: "temple of chaos"
+                     "ziggurat refuge": ["g_endgame_town"]}  # the endgame town, at the end of act 6
 SEG_COLOURS = {
     "npc": "#e0b85a", "boss": "#e8806e", "item": "#e9d9a6", "strong": "#ffffff",
     "reward": CURRENCY, "reward-gem": GEM, "reward-perm": "#f2c14e", "reward-craft": "#b7a4e0",
@@ -504,31 +532,17 @@ class ChecklistData:
     def __init__(self, areas):
         self.areas = areas  # GuideData.areas of PoE 2
         by_name = {}
-        acts = {}
         for code, info in areas.items():
             by_name.setdefault(_norm(info["name"]), []).append(code)
-            acts.setdefault(info["act"], []).append(code)
         self.blocks = []
-        for fi, fname in enumerate(CHECKLIST_FILES):
+        for act, (folder, fname) in enumerate(CHECKLIST_FILES):
             p = _ChecklistParser()
-            with open(os.path.join(CHECKLIST_DATA, fname), encoding="utf-8") as f:
+            with open(os.path.join(folder, fname), encoding="utf-8") as f:
                 p.feed(f.read())
             p.close()
-            for bi, b in enumerate(p.blocks):
-                if fname == "interludes.html":
-                    # one block per interlude; every zone of that interlude belongs to it
-                    m = re.match(r"interlude 5\.(\d)", b["name"].lower())
-                    if m:
-                        act = 3 + int(m.group(1))
-                        codes = acts.get(act, [])
-                    elif "endgame" in b["name"].lower() or "maps" in b["name"].lower():
-                        act, codes = 7, acts.get(7, [])
-                    else:
-                        act, codes = 6, []
-                else:
-                    act = fi
-                    key = _norm(b["name"])
-                    codes = CHECKLIST_ALIASES.get(key) or [c for c in by_name.get(key, []) if areas[c]["act"] == act]
+            for b in p.blocks:
+                key = _norm(b["name"])
+                codes = CHECKLIST_ALIASES.get(key) or [c for c in by_name.get(key, []) if areas[c]["act"] == act]
                 # zones the block's steps name ("Enter Grim Tangle → take WP → return"): side trips
                 mentions = set()
                 for it in b["items"]:
@@ -538,7 +552,7 @@ class ChecklistData:
                                 mentions.update(c.lower() for c in by_name.get(_norm(text), [])
                                                 if areas[c]["act"] == act)
                 b.update(act=act, codes=[c.lower() for c in codes], mentions=mentions,
-                         town=any(c.endswith("town") for c in codes) and fname != "interludes.html")
+                         town=any(c.endswith("town") for c in codes))
                 self.blocks.append(b)
 
 
@@ -717,7 +731,24 @@ class Speedrun:
         self.data = data
         self.s = state  # persisted dict
         self.s.setdefault("best", {})
+        if data.game == "poe2" and self.s.get("v", 0) < 1:
+            self._to_1_0()
         self.active_since = self.s.get("last") if self.s.get("active") else None
+
+    def _to_1_0(self):
+        """PoE 2 1.0 replaced the interludes (acts 5-7 of the timer) with Acts 5 and 6:
+        their best times and the campaign total belong to another route. A run that was
+        in an interlude goes on in Act 4, where 1.0 put those characters (Kingsmarch)."""
+        best = self.s["best"]
+        for k in [k for k in best if k == "total" or (k.isdigit() and int(k) >= POE2_OLD_ACTS)]:
+            del best[k]
+        if self.running() and self.s.get("act", 0) >= POE2_OLD_ACTS:
+            acts = self.s.setdefault("acts", {})
+            back = sum(acts.pop(k) for k in [k for k in acts if int(k) >= POE2_OLD_ACTS])
+            last = str(POE2_OLD_ACTS - 1)
+            acts[last] = acts.get(last, 0.0) + back
+            self.s["act"] = POE2_OLD_ACTS - 1
+        self.s["v"] = 1
 
     def running(self):
         return bool(self.s.get("start")) and not self.s.get("done")
@@ -734,9 +765,11 @@ class Speedrun:
 
     def reset(self):
         """Clear the run by hand; the next one starts in the first zone. Best times stay."""
-        best = self.s.get("best", {})
+        best, v = self.s.get("best", {}), self.s.get("v")
         self.s.clear()
         self.s["best"] = best
+        if v is not None:
+            self.s["v"] = v
         self.active_since = None
 
     def _new_character(self, t, name):

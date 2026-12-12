@@ -222,9 +222,9 @@ DE = {
     "Town": "Stadt",
     "Hub town": "Hauptstadt",
     "Map": "Karte",
-    "Route: domistae's PoE2 Guide (poe2-leveling, MIT), patch 0.5.5.\n"
+    "Route: domistae's PoE2 Guide (poe2-leveling, MIT) for Acts 1–4, PoE Bar's own pages for Acts 5–6 (1.0).\n"
     "Settings → Guide route switches to Exile UI's compass route.":
-        "Route: domistaes PoE2 Guide (poe2-leveling, MIT), Patch 0.5.5.\n"
+        "Route: domistaes PoE2 Guide (poe2-leveling, MIT) für Akt 1–4, eigene Seiten von PoE Bar für Akt 5–6 (1.0).\n"
         "Einstellungen → Guide-Route wechselt zur Kompass-Route von Exile UI.",
     "Rewards": "Belohnungen",
     "Bosses": "Bosse",

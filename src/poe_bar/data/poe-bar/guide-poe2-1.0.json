@@ -1,0 +1,191 @@
+[
+ [
+  [
+   "(img:quest_2) tavakai is dead: travel from kingsmarch",
+   "(hint)__ world map / ship to oriath",
+   "enter areaidg5_1 ;; oriath harbour"
+  ],
+  [
+   "speak to the hooded one, travel inland",
+   "free (img:quest_2) cedrus at the (color:cc99ff)city_walls",
+   "find & defeat arena:odyg before he reports the hideaway",
+   "optional: (color:cc99ff)the_admiral (key) opens the chest on (color:cc99ff)the_fair_marylene",
+   "follow cedrus to areaidg5_town ;; the hideaway"
+  ],
+  [
+   "(img:quest_2) cedrus || (img:quest_2) the_hooded_one",
+   "(img:quest_2) elwynian: take (color:cc99ff)restoring_the_supply",
+   "optional: (color:cc99ff)league: varric's battles start here",
+   "enter areaidg5_2 ;; slums of theopolis"
+  ],
+  [
+   "(color:red)no_waypoint in this zone: do it in one go",
+   "(hint)__ exits sit along the outer walls: hug the edges",
+   "optional: defeat arena:ursea (area boss)",
+   "find areaidg5_3_1 ;; the cisterns"
+  ],
+  [
+   "activate the (img:waypoint)",
+   "find the blockage: destroy the (color:cc99ff)roach_nests on the (color:cc99ff)waterwheel",
+   "(hint)__ done when the marker says (color:cc99ff)the_water_flows_once_more",
+   "optional: (color:cc99ff)smugglers'_stashes || (color:cc99ff)rafe's_confession",
+   "find & defeat arena:vermin_lord",
+   "enter areaidg5_5 ;; plaza of patrons"
+  ],
+  [
+   "activate the (img:waypoint)",
+   "defeat arena:profane_colossus",
+   "summon (img:quest_2) cedrus: (color:cc99ff)dear_veronica",
+   "(img:in-out) side zone: areaidg5_6 ;; the grand arena"
+  ],
+  [
+   "find & defeat arena:thrax",
+   "(hint)__ also here: undead gladiator, starved beasts",
+   "pick up (quest:veronica)",
+   "(img:portal) to areaidg5_town ;; the hideaway"
+  ],
+  [
+   "(img:quest_2) cedrus / elwynian: (quest:book) +2 weapon set points",
+   "(img:quest_2) elwynian: (quest:buff) mysterious vial: +5% life",
+   "(hint)__ right-click books, vial and skull: they do nothing in the bag",
+   "(img:waypoint) to plaza of patrons, enter areaidg5_7 ;; eternal pantheon"
+  ],
+  [
+   "find the (color:cc99ff)temple_of_innocence",
+   "summon cedrus & the hooded one, speak to (img:quest_2) innocence",
+   "optional: phanos behind (color:cc99ff)auria's_last_disciple",
+   "optional: hidden ladder (color:cc99ff)dark_descent || (color:cc99ff)ring_of_statues",
+   "enter areaidg5_8_1 ;; the hallowed tombs"
+  ],
+  [
+   "activate the (img:waypoint)",
+   "find & defeat arena:caelus",
+   "optional: (color:cc99ff)league: sanguar_tomb (blood basin)",
+   "(img:in-out) side zone: areaidg5_8_2 ;; blighted crypt",
+   "(hint)__ (color:red)don't_skip: +40 spirit, area level 58"
+  ],
+  [
+   "summon (img:quest_2) elwynian",
+   "find the (color:cc99ff)source_of_the_blight and defeat arena:heart_of_the_blight",
+   "defeat arena:blighted_revulsion and use the (quest:buff) gemcrust skull: +40 spirit",
+   "optional: (color:cc99ff)guarded_nest || (color:cc99ff)notable_sarcophagus",
+   "(img:portal) to areaidg5_town ;; the hideaway"
+  ],
+  [
+   "(img:quest_2) elwynian: (img:skill) level 14",
+   "(img:waypoint) to the hallowed tombs",
+   "enter areaidg5_9 ;; gardens of cecilia"
+  ],
+  [
+   "optional: anatolia (rare painter) || (color:cc99ff)hedge_maze || greenhouse",
+   "enter areaidg5_10 ;; fallen estates"
+  ],
+  [
+   "reach the gate of the estate, summon cedrus & elwynian",
+   "(hint)__ one door of the (color:cc99ff)den_of_pleasure is here, the other in the undercroft",
+   "optional: (color:cc99ff)wine_cellar (stash) || the gemling commander",
+   "enter areaidg5_11 ;; estate of the high templar"
+  ],
+  [
+   "speak to elwynian, find the (color:ff00ff)4_busts",
+   "place them on the plinths in the (color:cc99ff)dining_hall",
+   "(hint)__ a bust won't pick up: leave and re-enter the zone",
+   "find & defeat arena:siro",
+   "optional: (color:cc99ff)gemling_apparatus || (color:cc99ff)exhibit_of_wealth || (color:cc99ff)hidden_room",
+   "optional: book in the (color:cc99ff)library: +5% chaos res (one source only)",
+   "enter areaidg5_12 ;; the undercroft"
+  ],
+  [
+   "optional: rafe (deranged man) in the (color:cc99ff)makeshift_prison",
+   "optional: (color:cc99ff)suspicious_vase || (color:cc99ff)smuggler's_stash",
+   "(img:in-out) side zone: areaidg5_4 ;; den of pleasure"
+  ],
+  [
+   "find the (color:cc99ff)theater_of_flesh",
+   "defeat arena:armando for a (quest:book): +2 weapon set points",
+   "(hint)__ the quest also pays 5 rogue's markers",
+   "back to the undercroft, enter areaidg5_13 ;; cradle of the nine"
+  ],
+  [
+   "witness the (color:cc99ff)choosing_ceremony, speak to essie at the sarcophagus",
+   "find & defeat arena:paulius",
+   "speak to innocence, witness the transference",
+   "optional: (color:cc99ff)twilight_doctrine (exp scroll) || rector austerus",
+   "enter areaidg5_14 ;; the procession hall"
+  ],
+  [
+   "find & defeat arena:nero",
+   "enter areaidg5_15 ;; noble terraces"
+  ],
+  [
+   "find the (color:cc99ff)sea_gate, listen to lumerius",
+   "defeat arena:magnus",
+   "(hint)__ (color:red)cap_lightning_res, then fire, before the lever",
+   "pull the lever, enter areaidg5_16 ;; square of the saviour"
+  ],
+  [
+   "speak to the hooded one",
+   "find & defeat arena:lumerius",
+   "(hint)__ phase 1: dodge roll the donut and dunk slams (unblockable)",
+   "(hint)__ phase 2: mostly lightning, stay at mid range",
+   "(hint)__ stuck? go back for missing books, vial, skull",
+   "continue to areaidg6_town ;; all that remains"
+  ]
+ ],
+ [
+  [
+   "(img:quest_2) the_hooded_one: (color:cc99ff)the_edge_of_oblivion",
+   "enter areaidg6_1 ;; corrupted expanse"
+  ],
+  [
+   "activate the (img:waypoint)",
+   "explore, speak to the hooded one",
+   "(hint)__ hub: three dreams branch off here, any order",
+   "(hint)__ malformed fleshmass: the rare with the most life",
+   "enter areaidg6_2 ;; asala's dream"
+  ],
+  [
+   "speak to the hooded one, find a way to free asala",
+   "defeat arena:asala and open the cocoon",
+   "(hint)__ ice walls burst: step away from them",
+   "optional: (color:cc99ff)serene_interloper frees kaladi",
+   "back to the expanse, enter areaidg6_3 ;; doryani's dream"
+  ],
+  [
+   "(hint)__ (color:red)cap_lightning_res: beams, crystals, chest blast",
+   "free doryani: defeat arena:doryani and open the cocoon",
+   "optional: discarded prototype (rare)",
+   "back to the expanse, enter areaidg6_4 ;; tavakai's dream"
+  ],
+  [
+   "free tavakai: defeat arena:tavakai and open the cocoon",
+   "(hint)__ pure melee: stay out of the slam circles",
+   "(img:quest_2) the hooded one in the expanse",
+   "enter areaidg6_5 ;; oriana's dream"
+  ],
+  [
+   "find oriana and listen to her",
+   "defeat arena:oriana in the (color:cc99ff)church_of_the_fractured: (quest:book) +2",
+   "(hint)__ sword barrages: keep moving sideways, roll the slams",
+   "enter areaidg6_6_1 ;; domain of the beast"
+  ],
+  [
+   "(hint)__ take the essences on the way",
+   "(hint)__ three rares with ~0.5m life: skip them if your damage is low",
+   "find areaidg6_6_2 ;; nexus of nightmare"
+  ],
+  [
+   "open the (color:cc99ff)strongboxes first: the quest moves you on after the fight",
+   "(hint)__ mostly physical: armour & life, cap all res",
+   "find & defeat arena:the_beast",
+   "(hint)__ phase 1: step out of the laser early",
+   "(hint)__ check the bag for a (quest:book) and use it",
+   "speak to doryani, travel to areaidg_endgame_town ;; the ziggurat refuge"
+  ],
+  [
+   "(img:quest_2) doryani: first waystone for the map device",
+   "(hint)__ no book from the beast? doryani may give the last +2",
+   "<the_campaign_ends_here>"
+  ]
+ ]
+]

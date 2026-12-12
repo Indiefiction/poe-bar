@@ -324,7 +324,7 @@ class SpeedrunTest(unittest.TestCase):
         self.assertEqual(sr.s["char"], "Beta")
 
     def test_reset_keeps_the_best_times(self):
-        sr = self.run_events([("area", 1000, "G1_1", 1), ("char", 1010, "Alpha", 2)], {"best": {"total": 5.0}})
+        sr = self.run_events([("area", 1000, "G1_1", 1), ("char", 1010, "Alpha", 2)], {"best": {"total": 5.0}, "v": 1})
         sr.reset()
         self.assertFalse(sr.s.get("start"))
         self.assertEqual(sr.s["best"], {"total": 5.0})
@@ -340,6 +340,59 @@ class SpeedrunTest(unittest.TestCase):
                      '2026/12/11 10:00:09 1 a [INFO Client 1] : Alpha (Witch) is now level 2'):
             st.feed(line)
         self.assertEqual([e[2] for e in st.events if e[0] == "char"], ["Alpha"])
+
+    def test_interlude_state_moves_to_1_0(self):
+        """Best times of the removed interludes and the old total go; a run in an interlude goes on in act 4."""
+        from poe_bar.guide import Speedrun
+        sr = Speedrun(self.Data(), {"best": {"0": 100.0, "3": 300.0, "4": 50.0, "6": 70.0, "total": 900.0},
+                                    "start": 1000, "act": 5, "acts": {"3": 10.0, "4": 20.0, "5": 5.0}})
+        self.assertEqual(sr.s["best"], {"0": 100.0, "3": 300.0})
+        self.assertEqual((sr.s["act"], sr.s["acts"], sr.s["v"]), (3, {"3": 35.0}, 1))
+        sr = Speedrun(self.Data(), {"best": {"4": 42.0}, "v": 1})  # already 1.0: Act 5's best stays
+        self.assertEqual(sr.s["best"], {"4": 42.0})
+
+
+class Poe2CampaignTest(unittest.TestCase):
+    """PoE 2 1.0: acts 1-4 from Exile UI / domistae, acts 5-6 from data/poe-bar, no interludes."""
+
+    @classmethod
+    def setUpClass(cls):
+        from poe_bar import guide
+        cls.g = guide
+        cls.data = guide.GuideData("poe2")
+
+    def test_acts(self):
+        acts = {code: a["act"] for code, a in self.data.areas.items()}
+        self.assertEqual(len(self.g.ACT_NAMES["poe2"]), 7)
+        self.assertEqual((acts["g4_town"], acts["g5_1"], acts["g6_6_2"], acts["g_endgame_town"]), (3, 4, 5, 6))
+        self.assertFalse([c for c in acts if c.startswith("p")])  # the interludes are gone
+        self.assertEqual(self.data.area_name("G1_town"), "Clearfell Encampment")
+
+    def test_guide_walks_through_act_5_and_6(self):
+        gd = self.g.Guide(self.data)
+        route = [t for t in gd.targets if t and (t.startswith("g5") or t.startswith("g6") or t.startswith("g_"))]
+        self.assertEqual(route[0], "g5_1")
+        self.assertEqual(route[-1], "g_endgame_town")
+        gd.set_page(gd.route[gd.targets.index("g5_1")])
+        for code in route:
+            gd.on_area(code, True)
+        self.assertEqual(gd.pos, len(gd.route) - 1)  # the last page: the campaign is done
+
+    def test_checklist_follows_act_5(self):
+        cl = self.g.Checklist(self.g.ChecklistData(self.data.areas))
+        for code in ("g5_1", "g5_town", "g5_2", "g5_3_1", "g5_5"):
+            cl.on_area(code, True)
+        self.assertEqual(cl.block()["name"], "Plaza of Patrons")
+        self.assertEqual(cl.block()["act"], 4)
+        last = cl.data.blocks[-1]
+        self.assertEqual((last["name"], last["codes"]), ("The Ziggurat Refuge", ["g_endgame_town"]))
+
+    def test_timer_done_in_the_endgame_town(self):
+        sr = self.g.Speedrun(self.data, {})
+        for i, code in enumerate(("G1_1", "G2_1", "G5_1", "G6_1", "G_Endgame_Town")):
+            sr.feed(("area", 1000 + 100 * i, code, 1))
+        self.assertTrue(sr.s["done"])
+        self.assertEqual(sorted(sr.s["acts"]), ["0", "1", "4", "5"])
 
 
 if __name__ == "__main__":

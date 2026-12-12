@@ -6,7 +6,7 @@ PoE Bar's zone guide (the second layer of the bar) uses two sources, both MIT li
   exile-ui/       default leveling guides and area lists of Exile UI by Lailloken
                   (https://github.com/Lailloken/Exile-UI), PoE 1 and PoE 2
   poe2-leveling/  the campaign checklist of domistae's PoE2 Guide
-                  (https://github.com/domistae/poe2-leveling), PoE 2 acts and interludes
+                  (https://github.com/domistae/poe2-leveling), PoE 2 acts 1-4
 
 The files are copied unchanged, only renamed, from one pinned commit per source, so
 every byte can be compared with the source. Run this script by hand to update:
@@ -27,7 +27,7 @@ DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 SOURCES = {
     "exile-ui": {
         "repo": "Lailloken/Exile-UI", "title": "Exile UI", "author": "Lailloken",
-        "commit": "e4f40d32aa7c9cafadfd6823af874c9b1166bc2b",  # 2026-11-26
+        "commit": "a75937da84acdd753670057b1e1b2e89eeb4a0d1",  # 2026-12-10, ready for 1.0 (acts 1-4)
         "files": {
             "guide-poe1.json": "data/english/[leveltracker] default guide.json",
             "guide-poe2.json": "data/english/[leveltracker] default guide 2.json",
@@ -39,13 +39,12 @@ SOURCES = {
     },
     "poe2-leveling": {
         "repo": "domistae/poe2-leveling", "title": "PoE2 Guide (poe2-leveling)", "author": "domistae",
-        "commit": "f682e2b99c4a5a4f31882f3674bba4dcefc6ab46",  # 2026-11-08, patch 0.5.5
+        "commit": "58eb4c93f71f4c76a064c2f5e52aa67a5caf53e5",  # 2026-12-06, acts I-IV (1.0 has no interludes)
         "files": {
             "act1.html": "poe2_act1_guide.html",
             "act2.html": "poe2_act2_guide.html",
             "act3.html": "poe2_act3_guide.html",
             "act4.html": "poe2_act4_guide.html",
-            "interludes.html": "poe2_interludes_guide.html",
             "LICENSE.md": "LICENSE",
         },
     },

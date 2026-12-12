@@ -13,7 +13,7 @@ Open source (MIT) · AppImage for any Linux distribution · Windows build (test)
 - **Links for the running game**, each with its site's icon: Trade (current league), poe.ninja, poedb / poe2db, Path of Building in the browser (pob.cool), poe.re (PoE 1) / Renly's Tools (PoE 2), FilterBlade, Craft of Exile, a wealth tracker (Wealthy Exile for PoE 1, Exiled Wealth for PoE 2), bug forum, Timeless and Cluster Jewel calculators (PoE 1), plus your own
 - **Overlay browser:** a separate Firefox profile placed exactly over the game window; `Meta+Shift+B` shows or hides it
 - **Run panel:** reads the game's own `logs/Client.txt` (read only): current area and area level, a run timer that pauses in town and hideout, deaths, maps and average time per session, and links to the wiki, the PoE 1 leveling route or the Labyrinth layout depending on where you are
-- **Zone guide (second layer):** in the campaign the bar switches to a guide for the zone you are in, for PoE 1 and PoE 2: the fastest route with compass directions, the next zone, rewards (uncut gems, currency, books, permanent buffs, trials, crafting recipes, PoE 1 quest gems for your class), bosses, area level against the recommended level, and a speedrun timer with splits per act and best times (it starts by itself when a new character enters the first zone; right-click its card to reset it). For PoE 2 the route is by default the checklist of [domistae's PoE2 Guide](https://domistae.github.io/poe2-leveling/) (patch 0.5.5): steps with their rewards, tips, the zone's *visual cue* for finding the way and notes for the current league; it follows side trips (fetch a waypoint, come back) without skipping ahead. *Settings → Guide route* switches PoE 2 to Exile UI's compass route. Data from [Exile UI](https://github.com/Lailloken/Exile-UI) and [poe2-leveling](https://github.com/domistae/poe2-leveling) (both MIT). Back to links and prices with *Market*, to the guide with *Guide ▸*.
+- **Zone guide (second layer):** in the campaign the bar switches to a guide for the zone you are in, for PoE 1 and PoE 2: the fastest route with compass directions, the next zone, rewards (uncut gems, currency, books, permanent buffs, trials, crafting recipes, PoE 1 quest gems for your class), bosses, area level against the recommended level, and a speedrun timer with splits per act and best times (it starts by itself when a new character enters the first zone; right-click its card to reset it). For PoE 2 (1.0, Acts 1–6, no interludes) the route is by default the checklist of [domistae's PoE2 Guide](https://domistae.github.io/poe2-leveling/) for Acts 1–4 and PoE Bar's own pages for Acts 5–6: steps with their rewards, tips, the zone's *visual cue* for finding the way and notes for the current league; it follows side trips (fetch a waypoint, come back) without skipping ahead. *Settings → Guide route* switches PoE 2 to Exile UI's compass route. Data from [Exile UI](https://github.com/Lailloken/Exile-UI) and [poe2-leveling](https://github.com/domistae/poe2-leveling) (both MIT). Back to links and prices with *Market*, to the guide with *Guide ▸*.
 - **Trade tool button:** starts Awakened PoE Trade or Exiled Exchange 2 so that their overlay lets clicks through and their web links open in the overlay browser
 - **Regex clipboard:** up to nine searches per game; click copies, right-click edits; warns above 250 characters
 - **Currency rates:** Divine Orb rate plus the most valuable traded currencies with their 7-day trend; *Chart ▸* or a click on a price card opens the chart layer: price history over 7 / 14 / 30 days or the league, low and high, all currencies to switch between
@@ -121,6 +121,7 @@ src/poe_bar/
   guide.py                  zone guide: route, rewards, progress, speedrun timer
   data/exile-ui/            guide data from Exile UI (MIT), unchanged; see SOURCE.md
   data/poe2-leveling/       PoE 2 campaign checklist from domistae's PoE2 Guide (MIT), unchanged; see SOURCE.md
+  data/poe-bar/             PoE 2 1.0 Acts 5-6 (areas, pages, checklist), PoE Bar's own; sources in SOURCE.md
   shims/xdg-open            hands web links of the trade tools to the bar
   economy.py                poe.ninja client (one request per refresh)
   chart.py                  price history chart
@@ -131,6 +132,7 @@ src/poe_bar/
   kwin/poe-layout.js        KWin script, loaded at runtime
   assets/                   statue photos (CC BY 2.0)
 tools/update-guides.py      fetches the guide data from Exile UI and poe2-leveling (by hand, pinned commits)
+tools/build-act56.py        writes PoE Bar's own PoE 2 Act 5/6 guide data (data/poe-bar/)
 packaging/build-appimage.sh builds the AppImage in a clean Arch root (see PLAN-AppImage.md)
 packaging/tests/            test runs in an invisible nested KWin and in other distributions
 docs/                       project page (GitHub Pages)

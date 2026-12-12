@@ -272,7 +272,7 @@ class ColumnFlow(Gtk.Widget):
     MIN_COL wide) in which everything fits; if even the most columns are too few, the
     type gets a step smaller (Pango scale on every row) until it fits or reaches the
     smallest step, where the rest is cut off at the bottom. New content starts again at
-    full size (reset_fit). A page too long even then (an interlude is one long checklist)
+    full size (reset_fit). A page too long even then (a long checklist block)
     shows what fits; "▼ +N" says how many rows follow, and the mouse wheel turns on by a
     column's worth of rows (and back) instead of scrolling."""
 
@@ -2376,7 +2376,7 @@ class PoeBar(Gtk.Application):
         block, nxt = cl.block(), cl.block(1)
         act = block["act"] if block else 0
         self.g_act.set_label(T("{act} · zone {n}/{total}", act=d.act_name(act), n=cl.pos + 1, total=len(cl.data.blocks)))
-        # inside the block's zones (an interlude has several) the card shows where you are
+        # inside the block's zones (a block can have several) the card shows where you are
         info = self.guide_zone_card(gs, here, here if block and here in block["codes"] else cl.zone_code(block))
         league = self.league_name()
         self.g_now_head.set_label(T("Now · {zone}", zone=block['name']) if block else T("Now"))
@@ -2390,7 +2390,7 @@ class PoeBar(Gtk.Application):
         self.fill(self.g_next.body, cl.render(nxt, league) if nxt else [])
         rows = self.reward_rows(cl.facts(block))
         self.finish_zone_facts(info, rows)
-        self.g_info.set_tooltip_text(T("Route: domistae's PoE2 Guide (poe2-leveling, MIT), patch 0.5.5.\n"
+        self.g_info.set_tooltip_text(T("Route: domistae's PoE2 Guide (poe2-leveling, MIT) for Acts 1–4, PoE Bar's own pages for Acts 5–6 (1.0).\n"
                                        "Settings → Guide route switches to Exile UI's compass route."))
         self.tick_guide()
 

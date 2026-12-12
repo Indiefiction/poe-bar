@@ -21,7 +21,11 @@ The route, area list and PoE 1 quest gem rewards of the zone guide come from **[
 
 ## PoE 2 campaign checklist (`src/poe_bar/data/poe2-leveling/`)
 
-For PoE 2 the guide's default route is the campaign checklist of **[PoE2 Guide](https://github.com/domistae/poe2-leveling)** by domistae ([live site](https://domistae.github.io/poe2-leveling/)), MIT license, copyright (c) 2026 domistae: the steps, rewards, tips, visual cues and league notes of Acts I–IV and the interludes. The act pages are unchanged copies from one pinned commit; `SOURCE.md` in that folder lists the commit, the original paths and SHA-256 sums, and `LICENSE.md` there is its license. PoE Bar reads only the guide text from them (no styles, scripts or images) and `tools/update-guides.py poe2-leveling` fetches a newer version.
+For PoE 2 the guide's default route is the campaign checklist of **[PoE2 Guide](https://github.com/domistae/poe2-leveling)** by domistae ([live site](https://domistae.github.io/poe2-leveling/)), MIT license, copyright (c) 2026 domistae: the steps, rewards, tips, visual cues and league notes of Acts I–IV (1.0 has no interludes any more). The act pages are unchanged copies from one pinned commit; `SOURCE.md` in that folder lists the commit, the original paths and SHA-256 sums, and `LICENSE.md` there is its license. PoE Bar reads only the guide text from them (no styles, scripts or images) and `tools/update-guides.py poe2-leveling` fetches a newer version.
+
+## PoE 2 1.0, Acts 5 and 6 (`src/poe_bar/data/poe-bar/`)
+
+The areas, route pages and checklist of the two acts PoE 2 1.0 added are PoE Bar's own text, written in the formats of Exile UI and poe2-leveling until those cover the new acts. The facts (area codes, levels, bosses, quests, rewards, route) were taken and cross-checked from [poe2db](https://poe2db.tw/us/Act_5), [pathofexile.gg](https://pathofexile.gg/path-of-exile-2-act-5-walkthrough), [Output Lag](https://outputlag.com/guides/path-of-exile-2-act-5-secrets-lumerius-gemcrust-skull-oriath/), [MetaBot](https://metabot.gg/en/path-of-exile-2/campaign/act-5) and the patch notes; `SOURCE.md` in that folder lists them.
 
 ## Fonts
 
