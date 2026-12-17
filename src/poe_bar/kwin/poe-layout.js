@@ -19,6 +19,9 @@
 //     hidden from taskbar, pager and window switcher, always fully opaque
 //   * the overlay browser (class local.poebar.browser): exactly over the game, kept above,
 //     always fully opaque (a window rule or shortcut lowering the opacity is undone)
+//   * the small map timer (class local.poebar, title "PoE Bar Timer", shown while the bar is
+//     hidden): beside the clock in PoE 2 (PoE 1: in the middle of the bar's strip), kept
+//     above; it never keeps the keyboard, that goes back to the game
 //   * four global shortcuts to show / hide / close the overlay browser
 
 const OUTPUT = "@OUTPUT@";
@@ -37,6 +40,8 @@ function isBar(w) {
     // only the strip itself, not the regex editor dialog of the same app
     return w.resourceClass === BAR && !w.transient && w.caption === "PoE Bar";
 }
+
+function isTimer(w) { return w.resourceClass === BAR && w.caption === "PoE Bar Timer"; }
 
 function screenGeo() {
     for (const s of workspace.screens) {
@@ -67,7 +72,58 @@ function apply(w) {
     }
 }
 
+// Path of Exile 2 shows the time of day at the left end of its experience bar; the timer goes
+// to the right of it, standing on that bar. Measured in a game window 1280 px high: 268 px
+// left of the window's middle, 21 px above its bottom edge; the game scales this with its height.
+// PoE 1 has no clock there: the timer goes into the middle of the bar's strip.
+const CLOCK = {height: 1280, left: 268, bottom: 21};
+function timerTarget(w) {
+    const s = screenGeo();
+    if (!s) return null;
+    const f = w.frameGeometry, g = game();
+    if (g && (g.resourceClass === "steam_app_2694490" || g.caption === "Path of Exile 2")) {
+        const r = g.frameGeometry, k = r.height / CLOCK.height;
+        return {x: Math.round(r.x + r.width / 2 - CLOCK.left * k),
+                y: Math.round(r.y + r.height - CLOCK.bottom * k - f.height), width: f.width, height: f.height};
+    }
+    return {x: s.x + Math.round((s.width - f.width) / 2),
+            y: s.y + s.height - BAR_HEIGHT + Math.round((BAR_HEIGHT - f.height) / 2), width: f.width, height: f.height};
+}
+
+function placeTimer(w) {
+    const t = timerTarget(w), f = w.frameGeometry;
+    if (t && (f.x !== t.x || f.y !== t.y)) w.frameGeometry = t;
+}
+
+function hookTimer(w) {
+    w.noBorder = true;
+    w.skipTaskbar = true;
+    w.skipPager = true;
+    w.skipSwitcher = true;
+    w.keepAbove = true;
+    placeTimer(w);
+    // A tiling script (Krohnkite) puts new windows back to where they opened and out of the
+    // foreground, after this one ran: the timer then sat behind the game. Hold both
+    let fixing = false;  // two scripts answering each other must not start a loop
+    function hold() {
+        if (fixing) return;
+        fixing = true;
+        if (!w.keepAbove) w.keepAbove = true;
+        placeTimer(w);
+        fixing = false;
+    }
+    w.frameGeometryChanged.connect(hold);
+    w.keepAboveChanged.connect(hold);
+    focusGame(w);
+}
+
+function focusGame(w) {  // the timer needs no keyboard: leave it with the game
+    const g = game();
+    if (g && isTimer(w) && workspace.activeWindow === w) workspace.activeWindow = g;
+}
+
 function hook(w) {
+    if (isTimer(w)) { hookTimer(w); return; }
     if (!isGame(w) && !isBar(w) && !isBrowser(w)) return;
     if (isGame(w)) {
         w.noBorder = true;
@@ -128,9 +184,13 @@ function toggleBrowser() {
 
 workspace.windowList().forEach(hook);
 workspace.windowAdded.connect(hook);
+workspace.windowActivated.connect(function (w) { if (w) focusGame(w); });
 
 // Resolution or monitor changes: place all windows again for the new size.
-function reapplyAll() { workspace.windowList().forEach(apply); }
+function reapplyAll() {
+    workspace.windowList().forEach(apply);
+    workspace.windowList().filter(isTimer).forEach(placeTimer);
+}
 const watchedScreens = [];
 function watchScreens() {
     for (const s of workspace.screens) {

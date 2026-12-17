@@ -147,6 +147,25 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 .run-time.paused { color: #70757c; }
 .run-deaths { font-size: 16px; font-weight: 700; color: #6c7178; }
 .run-deaths.dead { color: #d65a4a; }
+/* the map timer beside the game's clock while the bar is hidden: a small marble plaque, carved
+   and framed in silver like the link plaques, with the game's colour as a fine lower edge */
+window.minitimer, window.minitimer.background { background-color: transparent; box-shadow: none; }
+.timerplaque { border-radius: 4px; padding: 3px 13px 5px 13px; background-color: #26282c;
+    background-image: linear-gradient(to bottom, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.02) 24%,
+                                      rgba(0,0,0,0.08) 58%, rgba(0,0,0,0.38) 100%), url("@PLAQUE@");
+    background-size: auto, 480px 120px; background-position: 0 0, -330px -52px;
+    border: 1px solid #555a62; border-top-color: #b3b9c1; border-left-color: #868c95; border-bottom-color: #1f2124;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), inset 0 0 0 2px rgba(0,0,0,0.24); }
+.theme-poe1 .timerplaque { box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -2px 0 rgba(255,179,102,0.65),
+                                       inset 0 0 0 2px rgba(0,0,0,0.24); }
+.theme-poe2 .timerplaque { box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -2px 0 rgba(179,219,245,0.65),
+                                       inset 0 0 0 2px rgba(0,0,0,0.24); }
+.timerplaque .run-time { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 26px; line-height: 1; letter-spacing: 0.5px; margin: -3px 0;
+    text-shadow: 0 1px 1px rgba(0,0,0,0.95), 0 2px 4px rgba(0,0,0,0.70), 0 -1px 0 rgba(255,255,255,0.08); }
+.timerplaque .run-time.paused { color: #8b9097; }
+.timerplaque separator { min-width: 1px; margin: 5px 0; background-color: rgba(179,185,193,0.38); }
+/* the font with the skull has tall lines: they must not make the plaque higher */
+.timerplaque .run-deaths { font-size: 18px; margin-top: -12px; margin-bottom: -16px; text-shadow: 0 1px 1px rgba(0,0,0,0.95); }
 
 /* guide layer: columns of engraved text on the marble, headers in small caps */
 .gcol { padding: 0 2px; }
@@ -223,6 +242,9 @@ window.poebar, window.poebar.background { background-color: #0b0c0e; }
 .calm.theme-poe1 .rate.selected { border-left: 3px solid rgba(255,179,102,0.85); box-shadow: none; }
 .calm.theme-poe2 .rate.selected { border-left: 3px solid rgba(179,219,245,0.90); box-shadow: none; }
 .calm.theme-poe1 .runcard, .calm.theme-poe2 .runcard { box-shadow: none; }
+.calm .timerplaque .run-time { font-family: "Noto Sans", "Segoe UI", sans-serif; text-shadow: none; }
+.calm .timerplaque { background-color: #16171a; background-image: none; border: 1px solid #2a2d33; }
+.calm.theme-poe1 .timerplaque, .calm.theme-poe2 .timerplaque { box-shadow: none; }
 .calm .regex { background-color: #181a1f; border: 1px solid #2b2f37; }
 .calm .regex:hover { border-color: #4a5160; box-shadow: none; }
 .calm .regex label { color: #c4cad6; }

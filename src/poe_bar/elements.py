@@ -5,7 +5,7 @@ bar (editmode.py) or in the list window (customize.py), into any layer. Kinds:
   card   a section with its own content (run panel, regex clipboard, price cards, chart,
          the guide's columns, the Twitch chat); has a width (a TIERS key) and may stretch
   big    a plaque button (a link, Chart, Browser, Trade tool)
-  small  a small button (refresh, settings, quit, guide pages, back to the main layer)
+  small  a small button (refresh, settings, hide, quit, guide pages, back to the main layer)
   text   a line of text (when the rates are from)
 Buttons of one family (tool, link, nav) that stand next to each other in a layer form one
 block on the bar: plaques as a closed rectangle, text under them, small buttons in a row
@@ -46,6 +46,7 @@ BUTTONS = {
     "status": {"name": "Time of the rates", "kind": "text", "family": "nav"},
     "refresh": {"name": "Button: refresh the rates", "kind": "small", "family": "nav"},
     "settings": {"name": "Button: settings", "kind": "small", "family": "nav"},
+    "hide": {"name": "Button: hide the bar", "kind": "small", "family": "nav", "pc": True},
     "quit": {"name": "Button: quit", "kind": "small", "family": "nav"},
     "go_main_c": {"name": "Button: back to the main layer (chart)", "kind": "small", "family": "nav"},
     "refresh_c": {"name": "Button: refresh the rates (chart)", "kind": "small", "family": "nav"},
@@ -54,15 +55,16 @@ BUTTONS = {
     "guide_next": {"name": "Button: next guide page", "kind": "small", "family": "nav"},
     "go_main_g": {"name": "Button: back to the main layer (guide)", "kind": "small", "family": "nav"},
     "settings_g": {"name": "Button: settings (guide)", "kind": "small", "family": "nav"},
+    "hide_g": {"name": "Button: hide the bar (guide)", "kind": "small", "family": "nav", "pc": True},
     "quit_g": {"name": "Button: quit (guide)", "kind": "small", "family": "nav"},
 }
 
 LAYER_KEYS = ("market", "chart", "guide")
 DEFAULT = {
     "market": ["browser", "tradetool"] + ["link:" + x for x in LINK_ORDER]
-              + ["run", "regex", "go_chart", "status", "refresh", "settings", "quit"],
+              + ["run", "regex", "go_chart", "status", "refresh", "settings", "hide", "quit"],
     "chart": ["cinfo", "go_main_c", "refresh_c", "settings_c", "rates", "chart"],
-    "guide": ["gzone", "guide_prev", "guide_next", "go_main_g", "settings_g", "quit_g",
+    "guide": ["gzone", "guide_prev", "guide_next", "go_main_g", "settings_g", "hide_g", "quit_g",
               "gnow", "gnext", "ginfo", "gspeed"],
 }
 DEFAULT_HIDDEN = ["twitch"]

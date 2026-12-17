@@ -246,6 +246,18 @@ class ElementsTest(unittest.TestCase):
         self.assertEqual(layers["guide"][1:3], ["guide_prev", "guide_next"])
         self.assertIn("twitch", hidden)    # it was not placed
 
+    def test_hide_button_joins_a_saved_arrangement(self):
+        saved = {"market": ["run", "go_chart", "status", "refresh", "settings", "quit"], "chart": ["cinfo"],
+                 "guide": ["gzone", "go_main_g", "settings_g", "quit_g", "gnow"], "hidden": ["twitch"]}
+        layers, hidden = elements.repair(saved, self.known(standalone=False))
+        self.assertEqual(layers["market"][-3:], ["settings", "hide", "quit"])
+        i = layers["guide"].index("settings_g")
+        self.assertEqual(layers["guide"][i:i + 3], ["settings_g", "hide_g", "quit_g"])
+        self.assertNotIn("hide", hidden)
+        k = self.known()                   # the AppImage and Windows builds dock themselves: hidden,
+        self.assertNotIn("hide", k)        # the bar would give its strip back to the game
+        self.assertNotIn("hide_g", k)
+
     def test_old_hidden_part_stays_hidden(self):
         old = {"market": ["links", "run", "mnav"], "chart": ["cinfo", "rates", "chart"],
                "guide": ["gzone", "gnow", "gnext", "ginfo", "gspeed"]}
@@ -282,6 +294,19 @@ class ElementsTest(unittest.TestCase):
         self.assertEqual(elements.plaque_rows(2, False), 2)
         self.assertEqual(elements.plaque_rows(11, False), 3)
         self.assertEqual(elements.plaque_rows(7, True), 3)
+
+
+class MiniTimerTest(unittest.TestCase):
+    def test_only_while_the_bar_is_hidden_in_a_game(self):
+        try:
+            from poe_bar.minitimer import wanted
+        except (ImportError, ValueError):
+            self.skipTest("no GTK here")
+        self.assertTrue(wanted(True, "poe2", True, {}))                       # on by default
+        self.assertFalse(wanted(False, "poe2", True, {}))                     # the bar shows it itself
+        self.assertFalse(wanted(True, None, True, {}))                        # no game
+        self.assertFalse(wanted(True, "poe2", False, {}))                     # no Client.txt to read
+        self.assertFalse(wanted(True, "poe2", True, {"mini_timer": False}))   # turned off
 
 
 class SpeedrunTest(unittest.TestCase):

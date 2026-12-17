@@ -65,7 +65,7 @@ cd poe-bar
 ./poe-bar                               # normal use: appears once PoE is running
 ```
 
-In the game, set *Options → Graphics → Display mode* to **Windowed** (KWin then removes the border and puts the game above the bar; *Windowed Fullscreen* always covers the whole screen). The ⏻ button quits the bar and maximizes the game again. To start the bar with your desktop, create `~/.config/autostart/poe-bar.desktop` with `Exec=/path/to/poe-bar`.
+In the game, set *Options → Graphics → Display mode* to **Windowed** (KWin then removes the border and puts the game above the bar; *Windowed Fullscreen* always covers the whole screen). The ⏻ button quits the bar and maximizes the game again; the button next to it (arrow onto a line) only hides the bar, the game window keeps its place, and a click on the tray icon shows the bar again. While it is hidden, the map timer stands beside the clock in the game (PoE 1: in the free strip); the tray menu turns it off. To start the bar with your desktop, create `~/.config/autostart/poe-bar.desktop` with `Exec=/path/to/poe-bar`.
 
 ### Command line
 
@@ -91,6 +91,7 @@ In the game, set *Options → Graphics → Display mode* to **Windowed** (KWin t
 | `font_size` | `"auto"` | `"small"`, `"medium"`, `"large"` (needs a bar of 170 px); `"auto"`: small below 160 px |
 | `animations` | `true` | short effects on or off |
 | `game_log` | `true` | run panel and zone guide from the game's `logs/Client.txt` |
+| `mini_timer` | `true` | source edition: small map timer (time, deaths) beside the game's clock while the bar is hidden |
 | `guide_auto` | `true` | show the zone guide by itself in the campaign, the market layer in hideout and maps |
 | `guide_leaguestart` | `true` | guide route for a new league (`false`: twink run with gear) |
 | `guide_optionals` | `true` | show optional rewards in the guide |
@@ -118,6 +119,7 @@ src/poe_bar/
   fonts.py                  AppImage: adds the bundled Noto Serif fonts for this process
   detect.py                 detects PoE via /proc (read only)
   gamelog.py                reads the game's Client.txt for the run panel (read only)
+  minitimer.py              the map timer's own small window while the bar is hidden (pc)
   guide.py                  zone guide: route, rewards, progress, speedrun timer
   data/exile-ui/            guide data from Exile UI (MIT), unchanged; see SOURCE.md
   data/poe2-leveling/       PoE 2 campaign checklist from domistae's PoE2 Guide (MIT), unchanged; see SOURCE.md

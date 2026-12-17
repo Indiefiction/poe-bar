@@ -29,6 +29,7 @@ from .i18n import T
 from . import elements
 from .layout import make_layout
 from .layoutmodel import LayoutModel
+from .minitimer import MiniTimer
 from .layout.dock import named_monitors
 from .settings import HEIGHT_MAX, HEIGHT_MIN, SettingsWindow
 from .style import CSS
@@ -142,13 +143,14 @@ EDGE_CURSORS = {"NORTH_WEST": "nw-resize", "NORTH": "n-resize", "NORTH_EAST": "n
                 "SOUTH_WEST": "sw-resize", "SOUTH": "s-resize", "SOUTH_EAST": "se-resize"}
 
 
-SYMBOLS = {"⟳": "refresh", "⚙": "gear", "⏻": "power"}
+SYMBOLS = {"⟳": "refresh", "⚙": "gear", "⏻": "power", "⤓": "hide"}
 THEMES = (("salon", "Salon: marble, statues, mouldings"), ("calm", "Calm: less visual clutter"))
 QUIT_TIP = "Quit PoE Bar (the game window is maximized again, the overlay browser closes)"
+HIDE_TIP = "Hide the bar (the game window keeps its place; the tray icon shows the bar again)"
 
 
 class SymbolIcon(Gtk.DrawingArea):
-    """A small refresh arrow, gear or power sign, drawn in the button's text colour (no font needed)."""
+    """A small refresh arrow, gear, power sign or hide arrow, drawn in the button's text colour (no font needed)."""
 
     def __init__(self, kind):
         super().__init__()
@@ -185,6 +187,15 @@ class SymbolIcon(Gtk.DrawingArea):
             cr.stroke()
             cr.move_to(cx, cy - s * 0.48)
             cr.line_to(cx, cy + s * 0.02)
+            cr.stroke()
+        elif self.kind == "hide":  # arrow down onto a line: away to the edge of the screen
+            cr.move_to(cx, cy - s * 0.46)
+            cr.line_to(cx, cy + s * 0.16)
+            cr.move_to(cx - s * 0.26, cy - s * 0.10)
+            cr.line_to(cx, cy + s * 0.16)
+            cr.line_to(cx + s * 0.26, cy - s * 0.10)
+            cr.move_to(cx - s * 0.38, cy + s * 0.42)
+            cr.line_to(cx + s * 0.38, cy + s * 0.42)
             cr.stroke()
         else:  # gear: eight teeth around a ring
             teeth, ro, ri = 8, s * 0.48, s * 0.34
@@ -508,6 +519,8 @@ class PoeBar(Gtk.Application):
         self.run_game = None   # game whose log is followed
         self.gsession = None   # guide.GuideSession: zone guide + speedrun of the running game
         self.force_show = False  # AppImage: bar shown from the tray although no game runs
+        self.bar_hidden = False  # PC edition: hidden with its button until the tray shows it again
+        self.mini = MiniTimer(self)  # PC edition: the map timer while the bar is hidden
         self.tray = None         # AppImage: tray icon (tray.Tray)
         self.screen_src = None   # AppImage: 3 s check of the game's screen while it runs
         self.font_scale = None   # free placement: type scaled to the bar's height (None: CSS as written)
@@ -534,6 +547,8 @@ class PoeBar(Gtk.Application):
         if self.win:
             if self.standalone:
                 self.open_settings()  # AppImage opened again: show the settings
+            elif self.bar_hidden:
+                self.set_bar_hidden(False)  # started again while hidden: show the bar
             else:
                 self.win.present()
             return
@@ -962,6 +977,9 @@ class PoeBar(Gtk.Application):
         """Edit mode on the bar. Without a game the bar is shown for it, and hidden again after."""
         if self.editing:
             return
+        if self.bar_hidden:  # back with its game; without one it is shown for editing only (below)
+            self.bar_hidden = False
+            self.update_visible()
         self.editing = True
         if not self.win.get_visible():
             self.edit_forced = True
@@ -1718,7 +1736,7 @@ class PoeBar(Gtk.Application):
         from .gfx import draw_app_icon
         try:
             self.tray = Tray("poe-bar", "PoE Bar", icon_pixmaps(draw_app_icon), self.tray_menu(),
-                             on_activate=self.toggle_show, tooltip=self.tray_status())
+                             on_activate=self.on_tray_click, tooltip=self.tray_status())
         except Exception as e:  # GLib.Error (Linux) or a Windows API failure: the settings stand in
             print(f"poe-bar: no tray icon: {getattr(e, 'message', None) or e!r}", flush=True)
             self.tray = None
@@ -1810,6 +1828,13 @@ class PoeBar(Gtk.Application):
         return [
             {"label": self.tray_status(), "enabled": False},
             {"separator": True},
+            *([{"label": T("Show the bar again") if self.bar_hidden else T("Hide the bar (the game keeps its place)"),
+                "enabled": self.bar_hidden or self.win.get_visible(),
+                "on": lambda e: self.set_bar_hidden(not self.bar_hidden)},
+               {"label": T("Map timer while the bar is hidden"), "check": True,
+                "state": bool(self.config.get("mini_timer", True)),
+                "on": lambda e: self.set_mini_timer(not self.config.get("mini_timer", True))}]
+              if not self.standalone else []),
             {"label": T("Show the bar without the game"), "check": True, "state": self.force_show,
              "on": lambda e: self.toggle_show()},
             {"label": T("Finish editing") if self.editing else T("Edit the bar…"),
@@ -1857,7 +1882,38 @@ class PoeBar(Gtk.Application):
 
     def toggle_show(self):
         self.force_show = not self.force_show
+        if self.force_show:
+            self.bar_hidden = False
         self.poll_game()
+        self.update_visible()  # (poll_game stops early while a game runs)
+        self.update_tray()
+
+    def on_tray_click(self):
+        """Left click on the tray icon: a hidden bar comes back, else the bar without the game."""
+        if self.bar_hidden:
+            self.set_bar_hidden(False)
+        else:
+            self.toggle_show()
+
+    def set_bar_hidden(self, hidden):
+        """PC edition: hide only the bar. PoE Bar and its KWin script keep running, so the game
+        window stays where it is (quitting would maximize it). Not saved: a new start shows the bar."""
+        if hidden and not (self.tray and self.tray.registered):
+            self.status.set_label(T("No tray icon: the bar stays"))  # nothing could bring it back
+            return
+        if hidden:
+            self.end_edit()
+        elif self.detected is None:
+            self.force_show = True  # the game has ended meanwhile: show the bar all the same
+        self.bar_hidden = hidden
+        self.update_visible()
+        self.update_tray()
+
+    def set_mini_timer(self, on):
+        """Tray: show the map timer in a small window while the bar is hidden, or not."""
+        self.config["mini_timer"] = bool(on)
+        self.save_config()
+        self.mini.update()
         self.update_tray()
 
     def set_bar_height(self, value):
@@ -2059,7 +2115,7 @@ class PoeBar(Gtk.Application):
         sc.add_controller(wheel)
         market.append(sc)
 
-        # the buttons, one element each: Chart, the rates' time, refresh, settings, quit
+        # the buttons, one element each: Chart, the rates' time, refresh, settings, hide, quit
         chart_btn = Gtk.Button()
         chart_lbl = Gtk.Label(label=T("Chart\n▸"), justify=Gtk.Justification.CENTER)
         chart_btn.set_child(chart_lbl)
@@ -2082,6 +2138,7 @@ class PoeBar(Gtk.Application):
             "browser": tog, "tradetool": trade, "go_chart": chart_btn, "status": self.status,
             "refresh": sb("⟳", T("Refresh the rates now"), refresh),
             "settings": sb("⚙", T("Settings: bar height, screen, font size, animations"), self.open_settings),
+            "hide": sb("⤓", T(HIDE_TIP), lambda *_: self.set_bar_hidden(True)),
             "quit": sb("⏻", T(QUIT_TIP), lambda *_: self.quit()),
             "go_main_c": sb(T("◂ Main"), T("Back to the main layer"), main),
             "refresh_c": sb("⟳", T("Refresh the rates now"), refresh),
@@ -2090,6 +2147,7 @@ class PoeBar(Gtk.Application):
             "guide_next": sb("▶", T("Next guide page"), lambda *_: self.guide_step(1)),
             "go_main_g": sb(T("Main"), T("Back to the main layer"), main),
             "settings_g": sb("⚙", T("Settings: zone guide, height, screen…"), self.open_settings),
+            "hide_g": sb("⤓", T(HIDE_TIP), lambda *_: self.set_bar_hidden(True)),
             "quit_g": sb("⏻", T(QUIT_TIP), lambda *_: self.quit()),
         }
         from .chatview import ChatView
@@ -2532,17 +2590,23 @@ class PoeBar(Gtk.Application):
             save_json(self.config_path, self.config)
             self.render_game()
             self.refresh_rates()
-        visible = self.detected is not None or self.force_show
         if self.tray and (det is not None) != getattr(self, "tray_game", None):
             self.tray_game = det is not None
             self.update_tray()
+        self.update_visible()
+        return True
+
+    def update_visible(self):
+        """Show the bar while a game runs (or when asked to from the tray), unless it is hidden."""
+        visible = (self.detected is not None or self.force_show) and not self.bar_hidden
         if visible != self.win.get_visible():
             self.win.set_visible(visible)
             self.chatview.update()
             if visible:
                 self.kick_anim()
                 self.refresh_rates()  # only fetches if the cached rates are older than 10 min
-        return True
+            self.update_tray()  # its hide / show entry
+        self.mini.update()
 
     def regex_site(self):
         """Where the regex clipboard's searches come from: poe.re for PoE 1, Renly's Tools for PoE 2."""
@@ -2855,6 +2919,7 @@ class PoeBar(Gtk.Application):
             child = nxt
         self.runbox.set_tooltip_text(None)
         if st is None:
+            self.mini.update()  # nothing to time any more
             self.run_zone.set_label(T("Game log"))
             self.run_level.set_label("")
             self.run_time.set_label("––:––")
@@ -2958,6 +3023,7 @@ class PoeBar(Gtk.Application):
             parts = [T("⚠ Game in {mode}: set Display Mode to Windowed", mode=self.mode_warning)] + \
                     ([f"☠ {st.deaths}"] if st.deaths else [])
         self.run_info.set_label(" · ".join(parts))
+        self.mini.update()
         if self.layers.get_visible_child_name() == "guide":
             self.tick_guide()
         return True
