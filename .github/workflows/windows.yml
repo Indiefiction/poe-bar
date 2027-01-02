@@ -1,0 +1,82 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]          # a release: the build is named after the tag and attached to its release
+    paths: ["src/**", "packaging/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write         # only the release step writes (a tag's build goes to its release)
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            zip
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-gobject
+            mingw-w64-ucrt-x86_64-python-cairo
+            mingw-w64-ucrt-x86_64-pyinstaller
+            mingw-w64-ucrt-x86_64-webp-pixbuf-loader
+            mingw-w64-ucrt-x86_64-python-numpy
+            mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-tesseract-ocr
+            mingw-w64-ucrt-x86_64-tesseract-data-eng
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          # the version the build knows itself by (selfupdate.py): the tag's, else <version>-dev.<run>
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            export POEBAR_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            export POEBAR_VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/poe_bar/app.py)-dev.$GITHUB_RUN_NUMBER"
+          fi
+          bash packaging/windows/build.sh
+
+      - name: Pictures for the test
+        shell: msys2 {0}
+        run: python packaging/windows/fake-screen.py build/windows/fake 1920 944 "$(cygpath -u "$LOCALAPPDATA")/poe-bar/cache"
+
+      - name: Test
+        shell: pwsh
+        run: ./packaging/windows/test.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PoE-Bar-windows
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/*-packages.txt
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: build/windows/test/
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --verify-tag --title "PoE Bar $($tag.TrimStart('v'))" --notes "See CHANGELOG.md." }
+          gh release upload $tag (Get-ChildItem dist/*.zip, dist/*.sha256, dist/*-packages.txt) --clobber

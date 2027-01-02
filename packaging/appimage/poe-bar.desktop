@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PoE Bar
+GenericName=Path of Exile bar
+Comment=Bar under Path of Exile 1 and 2: links, rates, run timer and zone guide; shows itself while the game runs
+Exec=poe-bar
+Icon=poe-bar
+Categories=Game;Utility;
+Keywords=Path of Exile;PoE;overlay;
+StartupWMClass=local.poebar.appimage
+Terminal=false

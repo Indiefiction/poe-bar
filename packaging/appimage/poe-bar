@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+"""Start PoE Bar inside the AppImage (AppImage edition: docks itself, tray icon)."""
+import os
+import sys
+
+os.environ["POEBAR_EDITION"] = "appimage"
+os.environ.setdefault("GSK_RENDERER", "cairo")  # software rendering: no GPU drivers in the AppImage
+
+from poe_bar import dock  # noqa: E402
+
+dock.preload()  # gtk4-layer-shell has to be loaded before GTK (see dock.py)
+
+from poe_bar.app import main  # noqa: E402
+
+sys.exit(main())

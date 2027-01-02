@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoE Bar</title>
+<meta name="description" content="A bar under Path of Exile 1 and 2 on Linux and Windows: links, run timer, zone guide, regex clipboard, the market and prices in the game's windows.">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+<main class="wrap">
+
+<header>
+  <h1>PoE Bar</h1>
+  <p class="lead">A bar under Path of Exile 1 and 2 on Linux and Windows. It appears when the game starts and docks at the bottom of the game's screen. Version 1.0.</p>
+  <p><span class="badge">Linux · AppImage</span><span class="badge">Windows</span><span class="badge">PoE 1 &amp; PoE 2</span><span class="badge">MIT</span><span class="badge">Unofficial fan project</span></p>
+  <a class="button" href="https://github.com/Indiefiction/poe-bar/releases/latest">Download</a>
+  <a class="button" href="https://github.com/Indiefiction/poe-bar">Source code</a>
+  <figure>
+    <div class="shot"><img src="assets/img/bar.png" width="2560" height="160" alt="PoE Bar: links, run card, regex clipboard, the market and its price chart"></div>
+    <figcaption>Links for the running game, run timer, regex clipboard and the market: your currencies, what rose, a search over every price and the chart. In the campaign a second layer shows the zone guide.</figcaption>
+  </figure>
+</header>
+
+<section>
+  <h2>Layers and windows</h2>
+  <figure><div class="shot"><img src="assets/img/guide.png" width="2560" height="160" alt="The zone guide layer"></div>
+    <figcaption><strong>Zone guide</strong>: in the campaign, what to do now, the next zone, its rewards and your speedrun time.</figcaption></figure>
+  <figure><div class="shot"><img class="big" src="assets/img/market-window.png" width="1500" height="860" alt="The market window"></div>
+    <figcaption><strong>Market window</strong> (PoE 2): every price over the game, a large chart and what each item does.</figcaption></figure>
+  <figure><div class="shot"><img class="big" src="assets/img/expedition.png" width="1558" height="1073" alt="The Expedition price list"></div>
+    <figcaption><strong>Expedition list</strong> (PoE 2): what a Verisium Remnant's rewards are worth; the prices also stand beside the remnant in the game.</figcaption></figure>
+  <figure><div class="shot"><img src="assets/img/calm.png" width="2560" height="160" alt="The Calm theme"></div>
+    <figcaption><strong>Theme Calm</strong>: the same bar without statues and marble.</figcaption></figure>
+  <p>Over the game (PoE 2), the stash, inventory, merchants, the Currency Exchange and Ritual get a price tag on every stack.</p>
+</section>
+
+<section>
+  <h2>Install</h2>
+<pre><code>chmod +x PoE-Bar-*-x86_64.AppImage
+./PoE-Bar-*-x86_64.AppImage</code></pre>
+  <p>Windows: unpack the ZIP and start <code>PoE-Bar.exe</code>. It is not signed, so SmartScreen asks once (<em>More info → Run anyway</em>).</p>
+  <p>PoE Bar starts in the tray. Height, screen, font size, autostart and <em>Updates</em> are in its menu. Run the game in <em>Windowed</em> mode and maximize it; it then ends above the bar.</p>
+  <p class="note">Tested on Ubuntu, Debian, Fedora, openSUSE and Alpine (x86_64). Docks on KDE Plasma, Hyprland, Sway and other Wayland desktops with layer-shell, and on X11. GNOME: the tray needs the AppIndicator extension.</p>
+</section>
+
+<section>
+  <h2>Privacy</h2>
+  <ul>
+    <li>Reads which programs run, the game's own log file <code>logs/Client.txt</code> and where the game window is; in PoE 2 it looks at the game window's pixels to put prices beside items. No picture leaves the computer.</li>
+    <li>Connects to poe.ninja and poe2scout (prices), poe2wiki.net (item texts) and, when you look for updates, GitHub. No telemetry, no account.</li>
+    <li>Sends nothing to the game, presses no keys, does not touch game files or memory.</li>
+  </ul>
+  <p class="note">The full list of what it reads, writes and sends: <a href="https://github.com/Indiefiction/poe-bar/blob/main/SECURITY.md">SECURITY.md</a>. Each release comes with a SHA-256 checksum and the list of the packages inside.</p>
+</section>
+
+<section>
+  <h2>License</h2>
+  <p>MIT. The AppImage bundles Python, GTK and other open-source libraries under their own licenses; the texts are inside it. Zone guide data from <a href="https://github.com/Lailloken/Exile-UI">Exile UI</a> and <a href="https://github.com/domistae/poe2-leveling">poe2-leveling</a> (MIT), Noto Serif fonts (OFL), statue photos by ketrin1407 (CC BY 2.0), rates from <a href="https://poe.ninja">poe.ninja</a>. Details: <a href="https://github.com/Indiefiction/poe-bar/blob/main/CREDITS.md">CREDITS.md</a>.</p>
+</section>
+
+</main>
+<footer>
+  <div class="wrap">Path of Exile is a trademark of Grinding Gear Games. PoE Bar is a fan project, not affiliated with or endorsed by Grinding Gear Games.</div>
+</footer>
+</body>
+</html>
