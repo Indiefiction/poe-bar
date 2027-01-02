@@ -4,7 +4,7 @@ A bar under **Path of Exile 1 and 2** for Linux and Windows. It appears when the
 
 ![PoE Bar under Path of Exile 2](docs/assets/img/bar.png)
 
-**[Download](https://github.com/Indiefiction/poe-bar/releases/latest)** · MIT · Unofficial fan project, not affiliated with or endorsed by Grinding Gear Games.
+**Download 1.0:** [Linux (AppImage)](https://github.com/Indiefiction/poe-bar/releases/latest/download/PoE-Bar-1.0.0-x86_64.AppImage) · [Windows (ZIP)](https://github.com/Indiefiction/poe-bar/releases/latest/download/PoE-Bar-1.0.0-windows-x64.zip) · MIT · Unofficial fan project, not affiliated with or endorsed by Grinding Gear Games.
 
 ## Install
 
@@ -18,6 +18,8 @@ chmod +x PoE-Bar-*-x86_64.AppImage
 **Windows:** unpack `PoE-Bar-*-windows-x64.zip` and start `PoE-Bar\PoE-Bar.exe`. The program is not signed, so SmartScreen asks once (*More info → Run anyway*).
 
 In the game, set *Options → Graphics → Display mode* to **Windowed**. PoE Bar starts in the tray; everything else is in its menu and in the settings (gear button).
+
+The AppImage runs on any x86_64 distribution. On **KDE Plasma** it has everything, like the Windows build: the prices over the game, the Expedition prices beside a remnant, the browser over the game, the trade tool button and the map timer. On other desktops it docks itself and shows the bar with links, run timer, guide, regex and market.
 
 **Updates:** tray menu → *Updates → Check for updates…* fetches the newest release, checks it and restarts. Your settings stay.
 

@@ -28,6 +28,9 @@ ver=${POEBAR_VERSION:-$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/poe_bar/app.
 mkdir -p build
 printf '%s\n' "$ver" > build/version-appimage.txt
 
+# what the windows over the game need (PoE 2 prices, remnants): numpy, Pillow, tesseract with English data
+packaging/buildroot.sh pacman -Syu --needed --noconfirm python-numpy python-pillow tesseract tesseract-data-eng
+
 packaging/buildroot.sh sh packaging/appimage/build-inroot.sh
 
 mkdir -p dist

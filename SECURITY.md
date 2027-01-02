@@ -132,6 +132,7 @@ Please do not open a public issue. Use *Security → Report a vulnerability* in 
 
 ## The AppImage
 
+- **On KDE Plasma** (KWin on D-Bus and X11 for the game) the AppImage runs like the source edition: everything under *Reads*, *D-Bus (KDE, source edition)* and *Processes* applies to it as well, with the bundled tesseract. `"appimage_full": false` in the config (or `POEBAR_APPIMAGE_FULL=0`) keeps it to the docking edition.
 - **Build:** `packaging/build-appimage.sh` builds it in a clean Arch Linux root (official bootstrap image, signature checked) without root rights. The libraries come unchanged from Arch packages; their names and versions are listed in `share/doc/poe-bar/packages.txt` inside the AppImage and next to each release. PoE Bar's own code is plain Python and can be read after `--appimage-extract`.
 - **Bundled libraries and updates:** the AppImage carries its own Python, GTK, OpenSSL and C library. Security fixes in these reach you only with a new PoE Bar release: *Updates → Check for updates…* in the tray menu fetches it (or once a day, if you switch that on). The new AppImage must match the release's `.sha256` and begin like a program (ELF); it takes the old one's name, the old one is kept beside it as `<name>.old`. Like the Windows build it is not signed: the check proves only that the download is whole.
 - **Verifying:** each release comes with a SHA-256 checksum (`sha256sum -c PoE-Bar-<version>-x86_64.AppImage.sha256`). Planned: building releases in a public GitHub Actions run with a build attestation (`gh attestation verify`).

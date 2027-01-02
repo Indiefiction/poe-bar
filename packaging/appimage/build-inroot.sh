@@ -9,8 +9,7 @@ VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/poe_bar/app.py)-dev
 rm -rf "$PY/poe_bar"
 cp -r src/poe_bar "$PY/poe_bar"
 find "$PY/poe_bar" -name __pycache__ -prune -exec rm -rf {} +
-rm -rf "$PY/poe_bar/shims"                            # PC edition only
-rm -f "$PY/poe_bar/kwin/poe-layout.js"                 # KDE keeps poe-fit.js and poe-restore.js
+# shims/xdg-open and kwin/poe-layout.js stay: on KDE Plasma the AppImage runs like the source edition
 mkdir -p "$PY/poe_bar/fonts"
 cp build/fonts/* "$PY/poe_bar/fonts/"                  # Noto Serif (+ Display), OFL 1.1
 [ -f build/version-appimage.txt ] && cp build/version-appimage.txt "$PY/poe_bar/version.txt"   # selfupdate.py
@@ -34,9 +33,14 @@ export DEPLOY_PYTHON=1 DEPLOY_GTK=1
 export ALWAYS_SOFTWARE=1                       # GTK draws with cairo: no GPU drivers inside
 export UPINFO="${UPINFO:-zsync|none}"          # no update channel until there is a release page
 sh /src/build/tools/quick-sharun.sh \
-	/usr/bin/poe-bar \
+	/usr/bin/poe-bar /usr/bin/tesseract \
 	/usr/lib/libgtk4-layer-shell.so* \
-	"$PY"/../lib-dynload/_ssl.* "$PY"/../lib-dynload/_hashlib.*
+	"$PY"/../lib-dynload/_ssl.* "$PY"/../lib-dynload/_hashlib.* \
+	$(find "$PY/numpy" "$PY/PIL" -name '*.so')
+
+# tesseract's English data (PoE 2: remnants, tooltips, Ritual; ocr.py sets TESSDATA_PREFIX)
+mkdir -p "$APPDIR/share/tessdata"
+cp /usr/share/tessdata/eng.traineddata "$APPDIR/share/tessdata/"
 
 # licenses: PoE Bar's own, the credits (statue photos, Exile UI, fonts), and the
 # license files of the Arch packages the libraries come from, with their versions

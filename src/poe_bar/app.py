@@ -1,4 +1,5 @@
 """The bar itself: window, links, run panel, regex clipboard, rates, game detection, overlay browser."""
+import json
 import os
 import re
 import subprocess
@@ -3840,6 +3841,24 @@ class PoeBar(Gtk.Application):
             self.c_range.set_label((T("loading history…") if s.get("id") else "") + (f"  ·  {when}" if when else ""))
 
 
+def full_kde():
+    """The AppImage on KDE Plasma with X11 for the game (XWayland): KWin can place windows over the game.
+    Off with "appimage_full": false in the config or POEBAR_APPIMAGE_FULL=0."""
+    if os.environ.get("POEBAR_APPIMAGE_FULL") == "0" or not os.environ.get("DISPLAY"):
+        return False
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            if json.load(f).get("appimage_full") is False:
+                return False
+    except (OSError, ValueError):
+        pass
+    from .layout.kwin import KWinLayout
+    try:
+        return KWinLayout.available()
+    except Exception:
+        return False
+
+
 def reexec_for_dock():
     """Wayland without layer-shell (GNOME): start again through XWayland, where the
     bar can be an X11 dock window. Only once (POEBAR_REEXEC)."""
@@ -3875,7 +3894,13 @@ def main(argv=None):
     if args.edition:
         edition.set_edition(args.edition)
     if edition.is_appimage() and not edition.WINDOWS:
-        reexec_for_dock()
+        if not args.edition and full_kde():
+            # KDE Plasma: the AppImage runs like the source edition (KWin places bar, game and the windows
+            # over the game: prices, Expedition, browser, trade tool, map timer); elsewhere it docks itself
+            edition.set_edition("pc")
+            print("poe-bar: KDE Plasma found: the AppImage runs with everything over the game", flush=True)
+        else:
+            reexec_for_dock()
     size = tuple(int(v) for v in args.size.lower().split("x")) if args.size else None
     app = PoeBar(args.config, args.demo, args.quit_after, args.layout, size)
     if args.expedition or args.prices:

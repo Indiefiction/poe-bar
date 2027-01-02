@@ -10,4 +10,5 @@ The first stable release, for Linux (AppImage and source) and Windows.
 - Prices in the game's windows (PoE 2): stash tabs, inventory, merchants, your shop, the Currency Exchange and Ritual, with a card of the most valuable things; how good a unique's values are; what to defer in a Ritual; the rewards beside a Verisium Remnant and the Expedition price list
 - Browser over the game, a map timer while the bar is hidden, the trade tool button
 - Self-update for the Windows build and the AppImage: *Updates → Check for updates…* in the tray menu
+- The AppImage on KDE Plasma has everything the Windows build has (it runs like the source edition; `"appimage_full": false` turns this off); it brings tesseract, numpy and Pillow along
 - Themes, font sizes, bar heights, free placement on Windows, English and German
